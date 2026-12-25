@@ -463,12 +463,48 @@ priv fn hessenberg(move src: Vec<f64>, n: u64) -> Vec<f64> {
     move a
 }
 
+/// One shifted QR sweep on the unreduced Hessenberg block `l..hi`. Left Givens
+/// rotations build R, then the same rotations are applied on the right so the
+/// update stays similar to the input.
+priv fn qr_step(mut h: Vec<f64>, n: u64, l: u64, hi: u64, shift: f64) {
+    for i in l..hi { h[i * n + i] = h[i * n + i] - shift }
+    let cs: Vec<f64> = Vec.filled(hi, 1.0)
+    let sn: Vec<f64> = Vec.filled(hi, 0.0)
+    for k in l..hi - 1 {
+        let x = h[k * n + k]
+        let y = h[(k + 1) * n + k]
+        let r = x.hypot(y)
+        if r == 0.0 { continue }
+        cs[k] = x / r
+        sn[k] = y / r
+        h[k * n + k] = r
+        h[(k + 1) * n + k] = 0.0
+        for j in k + 1..hi {
+            let t1 = h[k * n + j]
+            let t2 = h[(k + 1) * n + j]
+            h[k * n + j] = cs[k] * t1 + sn[k] * t2
+            h[(k + 1) * n + j] = -sn[k] * t1 + cs[k] * t2
+        }
+    }
+    for k in l..hi - 1 {
+        for i in l..hi {
+            let t1 = h[i * n + k]
+            let t2 = h[i * n + k + 1]
+            h[i * n + k] = cs[k] * t1 + sn[k] * t2
+            h[i * n + k + 1] = -sn[k] * t1 + cs[k] * t2
+        }
+    }
+    for i in l..hi { h[i * n + i] = h[i * n + i] + shift }
+}
+
 priv fn qr_eig(mut h: Vec<f64>, n: u64) -> Array<Complex> from {} fails { Error } {
     let out: Vec<Complex> = Vec.filled(n, Complex.zero())
     let hi = n
     let iter: u64 = 0
+    let since: u64 = 0
     while hi > 0 && iter < 60 * n + 20 {
         iter = iter + 1
+        since = since + 1
         if hi == 1 {
             out[0] = Complex { re: h[0], im: 0.0 }
             break
@@ -482,6 +518,7 @@ priv fn qr_eig(mut h: Vec<f64>, n: u64) -> Array<Complex> from {} fails { Error 
         if l == hi - 1 {
             out[hi - 1] = Complex { re: h[(hi - 1) * n + hi - 1], im: 0.0 }
             hi = hi - 1
+            since = 0
             continue
         }
         if l == hi - 2 {
@@ -504,6 +541,7 @@ priv fn qr_eig(mut h: Vec<f64>, n: u64) -> Array<Complex> from {} fails { Error 
                 out[q] = Complex { re: tr / 2.0, im: -r }
             }
             hi = hi - 2
+            since = 0
             continue
         }
         // Wilkinson shift from the trailing 2x2 block.
@@ -522,32 +560,11 @@ priv fn qr_eig(mut h: Vec<f64>, n: u64) -> Array<Complex> from {} fails { Error 
             let s2 = tr / 2.0 - r
             if (s1 - d).abs() < (s2 - d).abs() { s1 } else { s2 }
         } else { d }
-        for i in 0..hi { h[i * n + i] = h[i * n + i] - shift }
-        // One Francis QR step on the unreduced block l..hi.
-        for k in l..hi - 1 {
-            let x = h[k * n + k]
-            let y = h[(k + 1) * n + k]
-            let r = x.hypot(y)
-            if r == 0.0 { continue }
-            let cs = x / r
-            let sn = y / r
-            h[k * n + k] = r
-            h[(k + 1) * n + k] = 0.0
-            for j in k + 1..hi {
-                let t1 = h[k * n + j]
-                let t2 = h[(k + 1) * n + j]
-                h[k * n + j] = cs * t1 + sn * t2
-                h[(k + 1) * n + j] = -sn * t1 + cs * t2
-            }
-            let top = std.num.min(k + 2, hi - 1)
-            for i in 0..=top {
-                let t1 = h[i * n + k]
-                let t2 = h[i * n + k + 1]
-                h[i * n + k] = cs * t1 + sn * t2
-                h[i * n + k + 1] = -sn * t1 + cs * t2
-            }
+        if since % 10 == 0 {
+            shift = h[(hi - 1) * n + hi - 2].abs()
+            if hi >= l + 3 { shift = shift + h[(hi - 2) * n + hi - 3].abs() }
         }
-        for i in 0..hi { h[i * n + i] = h[i * n + i] + shift }
+        qr_step(mut h, n, l, hi, shift)
     }
     if hi > 0 && iter >= 60 * n + 20 { fail Error.NotConverged }
     from_vec(move out, [n])?

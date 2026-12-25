@@ -83,9 +83,9 @@ pub fn Array.sign<T: Elem + Num + std.Copy>(a: Array<T>) -> Array<T> from {} fai
 pub fn View.add<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>) -> Array<T> from {} fails { Error } { combine(a, b, .Plus)? }
 pub fn Array.add<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } {
     if a.dims == b.dims {
-        let out: Array<T> = a.zeros_like()
-        combine_run(.Plus, a.data, b.data, mut out.data)
-        return move out
+        let data: Vec<T> = Vec.with_capacity(a.data.len())
+        for i in 0..a.data.len() { data.push(a.data[i].plus(b.data[i])) }
+        return Array { data: move data, dims: a.dims.clone() }
     }
     a.view().add(b.view())?
 }
@@ -125,16 +125,13 @@ pub fn View.arctan2<T: Elem + Num + Real + std.Copy>(a: View<T>, b: View<T>) -> 
 pub fn Array.arctan2<T: Elem + Num + Real + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.view().arctan2(b.view())? }
 
 priv fn Array.merge_scalar<T: Elem + Num + std.Copy>(a: Array<T>, k: T, op: Op) -> Array<T> from {} {
-    let out: Array<T> = a.zeros_like()
-    let by: Vec<T> = Vec.filled(std.num.min(a.data.len(), 1024), Elem.zero<T>())
-    for i in 0..by.len() { by[i] = k.own() }
-    let done: u64 = 0
-    while done < a.data.len() {
-        let end = std.num.min(done + 1024, a.data.len())
-        combine_run(op, a.data[done..end], by, mut out.data.slice_mut(done, end))
-        done = end
+    let data: Vec<T> = Vec.with_capacity(a.data.len())
+    match op {
+        .Times => for i in 0..a.data.len() { data.push(a.data[i].times(k)) },
+        .Plus => for i in 0..a.data.len() { data.push(a.data[i].plus(k)) },
+        _ => for i in 0..a.data.len() { data.push(apply_op(op, a.data[i], k)) },
     }
-    move out
+    Array { data: move data, dims: a.dims.clone() }
 }
 /// Multiplies every element by `k`.
 pub fn Array.scale<T: Elem + Num + std.Copy>(a: Array<T>, k: T) -> Array<T> from {} fails { Error } { a.merge_scalar(k, .Times) }

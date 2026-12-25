@@ -1,0 +1,155 @@
+/// Answers recorded from NumPy 2.2.4. Complex, FFT, einsum, and eigenvalues are
+/// compared with a tolerance. Random uses PCG32, not NumPy PCG64, so streams are
+/// checked against NumPy distribution moments rather than identical bits.
+namespace arr
+
+fn close64(a: f64, b: f64, tol: f64) -> bool {
+    if a != a && b != b { return true }
+    if !a.is_finite() || !b.is_finite() { return a == b }
+    (a - b).abs() <= tol * (1.0 + b.abs())
+}
+fn near_f(got: [f64], want: [f64], tol: f64) -> bool {
+    if got.len() != want.len() { return false }
+    for i in 0..got.len() { if !close64(got[i], want[i], tol) { return false } }
+    true
+}
+fn near_c(got: [Complex], want: [Complex], tol: f64) -> bool {
+    if got.len() != want.len() { return false }
+    for i in 0..got.len() {
+        if !close64(got[i].re, want[i].re, tol) || !close64(got[i].im, want[i].im, tol) { return false }
+    }
+    true
+}
+fn sample_std(a: Array<f64>) -> f64 fails { Error } {
+    let m = a.mean()?
+    let acc: f64 = 0.0
+    for x in a.data { acc = acc + (x - m) * (x - m) }
+    (acc / a.data.len().to_f64()).sqrt()
+}
+
+test "recorded complex matches NumPy" {
+    let re = from_vec<f64>([1.0, 0.0, -2.0, 0.5], [4])?
+    let im = from_vec<f64>([0.0, 1.0, 0.5, -1.5], [4])?
+    let z = complex_array(re, im)?
+    assert near_f(z.real()?.values(), [1.0f64, 0.0, -2.0, 0.5], 1e-12)
+    assert near_f(z.imag()?.values(), [0.0f64, 1.0, 0.5, -1.5], 1e-12)
+    assert near_f(z.conj()?.imag()?.values(), [-0.0f64, -1.0, -0.5, 1.5], 1e-12)
+    assert near_f(z.cabs()?.values(), [1.0f64, 1.0, 2.0615528128088303, 1.5811388300841898], 1e-12)
+    assert near_f(z.angle()?.values(), [0.0f64, 1.5707963267948966, 2.896613990462929, -1.2490457723982544], 1e-12)
+    let want_sqrt: Vec<Complex> = [Complex { re: 1.0, im: 0.0 }, Complex { re: 0.7071067811865476, im: 0.7071067811865476 }, Complex { re: 0.17543205637629383, im: 1.425053124063947 }, Complex { re: 1.0200830432087846, im: -0.7352342586156433 }]
+    assert near_c(z.csqrt()?.values(), want_sqrt, 1e-12)
+    let want_exp: Vec<Complex> = [Complex { re: 2.718281828459045, im: 0.0 }, Complex { re: 0.5403023058681398, im: 0.8414709848078965 }, Complex { re: 0.11876788457694579, im: 0.06488319105786541 }, Complex { re: 0.11662592901934636, im: -1.644591201830844 }]
+    assert near_c(z.cexp()?.values(), want_exp, 1e-12)
+    let want_log: Vec<Complex> = [Complex { re: 0.0, im: 0.0 }, Complex { re: 0.0, im: 1.5707963267948966 }, Complex { re: 0.7234594914681627, im: 2.896613990462929 }, Complex { re: 0.45814536593707755, im: -1.2490457723982544 }]
+    assert near_c(z.clog()?.values(), want_log, 1e-12)
+    assert near_f(angle_real(from_vec<f64>([-2.0, 0.0, 3.0], [3])?)?.values(), [3.141592653589793f64, 0.0, 0.0], 1e-12)
+}
+
+test "recorded fft matches NumPy" {
+    let x = from_vec<f64>([1.0, 2.0, 3.0, 4.0, 0.5, -1.0, 0.0, 2.5], [8])?
+    let z = as_complex(x)?
+    let want_fft: Vec<Complex> = [Complex { re: 12.0, im: 0.0 }, Complex { re: 1.5606601717798214, im: -6.181980515339465 }, Complex { re: -1.5, im: 5.5 }, Complex { re: -0.5606601717798214, im: -0.18198051533946424 }, Complex { re: -3.0, im: 0.0 }, Complex { re: -0.5606601717798214, im: 0.18198051533946424 }, Complex { re: -1.5, im: -5.5 }, Complex { re: 1.5606601717798214, im: 6.181980515339465 }]
+    assert near_c(fft(z)?.values(), want_fft, 1e-10)
+    let want_ifft: Vec<Complex> = [Complex { re: 1.0, im: 0.0 }, Complex { re: 2.0, im: 0.0 }, Complex { re: 3.0, im: 0.0 }, Complex { re: 4.0, im: 0.0 }, Complex { re: 0.5, im: 0.0 }, Complex { re: -1.0000000000000002, im: 0.0 }, Complex { re: 0.0, im: 0.0 }, Complex { re: 2.4999999999999996, im: 0.0 }]
+    assert near_c(ifft(fft(as_complex(x)?)?)?.values(), want_ifft, 1e-10)
+    let want_rfft: Vec<Complex> = [Complex { re: 12.0, im: 0.0 }, Complex { re: 1.560660171779821, im: -6.181980515339464 }, Complex { re: -1.5, im: 5.5 }, Complex { re: -0.560660171779821, im: -0.1819805153394638 }, Complex { re: -3.0, im: 0.0 }]
+    assert near_c(rfft(x)?.values(), want_rfft, 1e-10)
+    assert near_f(irfft(rfft(x)?, 8)?.values(), [1.0f64, 1.9999999999999998, 3.0, 4.0, 0.5, -0.9999999999999998, 0.0, 2.5], 1e-10)
+    let want_shift: Vec<Complex> = [Complex { re: -3.0, im: 0.0 }, Complex { re: -0.5606601717798214, im: 0.18198051533946424 }, Complex { re: -1.5, im: -5.5 }, Complex { re: 1.5606601717798214, im: 6.181980515339465 }, Complex { re: 12.0, im: 0.0 }, Complex { re: 1.5606601717798214, im: -6.181980515339465 }, Complex { re: -1.5, im: 5.5 }, Complex { re: -0.5606601717798214, im: -0.18198051533946424 }]
+    assert near_c(fftshift(fft(as_complex(x)?)?)?.values(), want_shift, 1e-10)
+    assert near_f(fftfreq(8)?.values(), [0.0f64, 0.125, 0.25, 0.375, -0.5, -0.375, -0.25, -0.125], 1e-12)
+    assert near_f(rfftfreq(8)?.values(), [0.0f64, 0.125, 0.25, 0.375, 0.5], 1e-12)
+    let odd = as_complex(from_vec<f64>([0.0, 1.0, 0.0, -1.0, 2.0], [5])?)?
+    let want_fft5: Vec<Complex> = [Complex { re: 2.0, im: 0.0 }, Complex { re: 1.7360679774997898, im: 0.3632712640026804 }, Complex { re: -2.73606797749979, im: 1.5388417685876266 }, Complex { re: -2.73606797749979, im: -1.5388417685876266 }, Complex { re: 1.7360679774997898, im: -0.3632712640026804 }]
+    assert near_c(fft(odd)?.values(), want_fft5, 1e-10)
+    let grid = as_complex(from_vec<f64>([0.0, 1.0, 2.0, 3.0, 4.0, 5.0], [2, 3])?)?
+    let want_fft2: Vec<Complex> = [Complex { re: 15.0, im: 0.0 }, Complex { re: -3.0, im: 1.7320508075688772 }, Complex { re: -3.0, im: -1.7320508075688772 }, Complex { re: -9.0, im: 0.0 }, Complex { re: 0.0, im: 0.0 }, Complex { re: 0.0, im: 0.0 }]
+    assert near_c(fft2(grid)?.values(), want_fft2, 1e-10)
+}
+
+test "recorded einsum matches NumPy" {
+    let a = from_vec<f64>([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], [2, 3])?
+    let b = from_vec<f64>([7.0, 8.0, 9.0, 10.0, 11.0, 12.0], [3, 2])?
+    assert near_f(einsum("ij,jk->ik", a, b)?.values(), [58.0f64, 64.0, 139.0, 154.0], 1e-12)
+    let u = from_vec<f64>([1.0, 2.0, 3.0, 4.0], [4])?
+    let v = from_vec<f64>([5.0, 6.0, 7.0, 8.0], [4])?
+    assert near_f(einsum("i,i->", u, v)?.values(), [70.0f64], 1e-12)
+    let u3 = from_vec<f64>([1.0, 2.0, 3.0], [3])?
+    let v2 = from_vec<f64>([5.0, 6.0], [2])?
+    assert near_f(einsum("i,j->ij", u3, v2)?.values(), [5.0f64, 6.0, 10.0, 12.0, 15.0, 18.0], 1e-12)
+    let c = from_vec<f64>([1.0, 2.0, 3.0, 4.0], [2, 2])?
+    let d = from_vec<f64>([5.0, 6.0, 7.0, 8.0], [2, 2])?
+    assert near_f(einsum("ij,ij->", c, d)?.values(), [70.0f64], 1e-12)
+    assert near_f(einsum("ij,ji->ij", c, d)?.values(), [5.0f64, 14.0, 18.0, 32.0], 1e-12)
+}
+
+test "recorded eigenvalues match NumPy" {
+    let diag = from_vec<f64>([2.0, 0.0, 0.0, 3.0], [2, 2])?
+    let want_diag: Vec<Complex> = [Complex { re: 2.0, im: 0.0 }, Complex { re: 3.0, im: 0.0 }]
+    assert near_c(sort_complex(eigvals(diag)?)?.values(), want_diag, 1e-10)
+    let rot = from_vec<f64>([0.0, -1.0, 1.0, 0.0], [2, 2])?
+    let want_rot: Vec<Complex> = [Complex { re: 0.0, im: -1.0 }, Complex { re: 0.0, im: 1.0 }]
+    assert near_c(sort_complex(eigvals(rot)?)?.values(), want_rot, 1e-10)
+    let m = from_vec<f64>([1.0, 2.0, 0.0, 0.0, 3.0, 4.0, 5.0, 0.0, 6.0], [3, 3])?
+    let want_m: Vec<Complex> = [Complex { re: 1.2933704612895442, im: -2.480123429311156 }, Complex { re: 1.2933704612895442, im: 2.480123429311156 }, Complex { re: 7.413259077420921, im: 0.0 }]
+    let (w, vecs) = eig(m)?
+    assert near_c(sort_complex(w)?.values(), want_m, 1e-8)
+    assert vecs.shape() == [3u64, 3u64]
+    let sym = from_vec<f64>([2.0, 1.0, 1.0, 2.0], [2, 2])?
+    assert near_f(eigvalsh(sym)?.values(), [1.0f64, 3.0], 1e-10)
+}
+
+test "recorded random moments sit near NumPy" {
+    let g = default_rng(1)
+    let u = g.random([20000])?
+    assert u.min()? >= 0.0 && u.max()? < 1.0
+    assert close64(u.mean()?, 0.5, 0.04)
+    assert close64(sample_std(u)?, 0.2886751345948129, 0.08)
+    assert close64(u.mean()?, 0.49869710776351084, 0.04)
+    let n = g.standard_normal([20000])?
+    assert close64(n.mean()?, 0.0, 0.08)
+    assert close64(sample_std(n)?, 1.0, 0.08)
+    assert close64(n.mean()?, -0.007327866402791433, 0.08)
+    let e = g.exponential(2.0, [20000])?
+    assert e.min()? >= 0.0
+    assert close64(e.mean()?, 2.0, 0.08)
+    assert close64(e.mean()?, 1.99080446253595, 0.08)
+    let ints = g.integers(0, 10, [100])?
+    assert ints.min()? >= 0 && ints.max()? < 10
+    let again = default_rng(1)
+    let u2 = again.random([8])?
+    let first = default_rng(1)
+    assert u2.values() == first.random([8])?.values()
+}
+
+test "recorded remaining new names match NumPy" {
+    let clipped = clip(from_vec<f64>([-2.0, 0.5, 3.0, 1.0], [4])?, 0.0, 1.5)?
+    assert near_f(clipped.values(), [0.0f64, 0.5, 1.5, 1.0], 1e-12)
+    assert near_f(unique(from_vec<f64>([3.0, 1.0, 3.0, 2.0, 1.0], [5])?)?.values(), [1.0f64, 2.0, 3.0], 1e-12)
+    assert near_f(vander(from_vec<f64>([1.0, 2.0, 3.0], [3])?, 3)?.values(), [1.0f64, 1.0, 1.0, 4.0, 2.0, 1.0, 9.0, 3.0, 1.0], 1e-12)
+    let p = from_vec<f64>([1.0, -2.0, 1.0], [3])?
+    let xs = from_vec<f64>([0.0, 1.0, 2.0, 3.0], [4])?
+    assert near_f(polyval(p, xs)?.values(), [1.0f64, 0.0, 1.0, 4.0], 1e-12)
+    let ca = from_vec<f64>([1.0, 2.0, 3.0], [3])?
+    let cv = from_vec<f64>([0.0, 1.0, 0.5], [3])?
+    assert near_f(convolve(ca, cv)?.values(), [0.0f64, 1.0, 2.5, 4.0, 1.5], 1e-12)
+    assert near_f(correlate(ca, cv)?.values(), [0.5f64, 2.0, 3.5, 3.0, 0.0], 1e-12)
+    assert near_f(cross(from_vec<f64>([1.0, 0.0, 0.0], [3])?, from_vec<f64>([0.0, 1.0, 0.0], [3])?)?.values(), [0.0f64, 0.0, 1.0], 1e-12)
+    let ga = from_vec<i64>([12, 18, 7], [3])?
+    let gb = from_vec<i64>([8, 24, 3], [3])?
+    assert gcd(ga, gb)?.values() == [4i64, 6, 1]
+    assert near_f(sinc(from_vec<f64>([0.0, 1.0, -0.5], [3])?)?.values(), [1.0f64, 3.8981718325193755e-17, 0.6366197723675814], 1e-9)
+    assert near_f(i0(from_vec<f64>([0.0, 1.0, 2.0], [3])?)?.values(), [1.0f64, 1.2660658777520082, 2.279585302336067], 1e-8)
+    assert near_f(hanning(5)?.values(), [0.0f64, 0.5, 1.0, 0.5, 0.0], 1e-12)
+    assert near_f(hamming(5)?.values(), [0.08000000000000002f64, 0.54, 1.0, 0.54, 0.08000000000000002], 1e-12)
+    assert near_f(blackman(5)?.values(), [-1.3877787807814457e-17f64, 0.34, 0.9999999999999999, 0.34, -1.3877787807814457e-17], 1e-12)
+    assert near_f(bartlett(5)?.values(), [0.0f64, 0.5, 1.0, 0.5, 0.0], 1e-12)
+    let hist_src = from_vec<f64>([0.0, 0.2, 0.9, 1.0, 1.5, 2.0], [6])?
+    let (counts, edges) = hist_src.histogram(4)?
+    assert counts.values() == [2i64, 1, 1, 2]
+    assert near_f(edges.values(), [0.0f64, 0.5, 1.0, 1.5, 2.0], 1e-12)
+    assert near_f(diff(from_vec<f64>([1.0, 3.0, 6.0, 10.0], [4])?)?.values(), [2.0f64, 3.0, 4.0], 1e-12)
+    assert close64(trapz(from_vec<f64>([1.0, 2.0, 3.0, 4.0], [4])?), 7.5, 1e-12)
+    assert near_f(gradient(from_vec<f64>([1.0, 2.0, 4.0, 7.0, 11.0], [5])?)?.values(), [1.0f64, 1.5, 2.5, 3.5, 4.0], 1e-12)
+}
+

@@ -1,0 +1,87 @@
+/// Times the array cases that are compared with NumPy.
+namespace arr
+
+fn median_ns(times: [u64]) -> u64 {
+    let copy = times.to_vec()
+    copy.sort()
+    copy[copy.len() / 2]
+}
+
+fn report(name: str, times: [u64], check: f64) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let best = times[0]
+    for t in times { if t < best { best = t } }
+    std.sys.Stdio.write_out("${name}\t${best / 1000}\t${median_ns(times) / 1000}\t${check}\n")?
+}
+
+fn noise(mut rng: std.rand.Rng, shape: [u64]) -> Array<f64> fails { Error } {
+    let n = count(shape)?
+    from_vec<f64>([rng.range_f64(-1.0, 1.0) for _ in 0..n], shape)?
+}
+
+pub fn main() needs { std.sys.Stdio } fails { Error, std.sys.IoError } {
+    let rng = std.rand.seeded(7)
+    let square = noise(mut rng, [1000, 1000])?
+    let other = noise(mut rng, [1000, 1000])?
+    let row = noise(mut rng, [1000])?
+    std.sys.Stdio.write_out("case\tbest_us\tmedian_us\tcheck\n")?
+
+    let add_times: Vec<u64> = []
+    let add_check: f64 = 0.0
+    for _ in 0u64..15 {
+        let start = std.perf.now_ns()
+        let r = square.add(other)?.values()[12345].black_box()
+        add_times.push(std.perf.now_ns() - start)
+        add_check = r
+    }
+    report("array add 1000x1000", add_times, add_check)?
+
+    let row_times: Vec<u64> = []
+    let row_check: f64 = 0.0
+    for _ in 0u64..15 {
+        let start = std.perf.now_ns()
+        let r = square.add(row)?.values()[12345].black_box()
+        row_times.push(std.perf.now_ns() - start)
+        row_check = r
+    }
+    report("array add row broadcast", row_times, row_check)?
+
+    let t_times: Vec<u64> = []
+    let t_check: f64 = 0.0
+    for _ in 0u64..15 {
+        let start = std.perf.now_ns()
+        let r = square.view().add(other.view().transpose())?.values()[12345].black_box()
+        t_times.push(std.perf.now_ns() - start)
+        t_check = r
+    }
+    report("array add transposed", t_times, t_check)?
+
+    let s_times: Vec<u64> = []
+    let s_check: f64 = 0.0
+    for _ in 0u64..15 {
+        let start = std.perf.now_ns()
+        let r = square.scale(1.5)?.values()[12345].black_box()
+        s_times.push(std.perf.now_ns() - start)
+        s_check = r
+    }
+    report("array scale", s_times, s_check)?
+
+    let sum_times: Vec<u64> = []
+    let sum_check: f64 = 0.0
+    for _ in 0u64..15 {
+        let start = std.perf.now_ns()
+        let r = square.sum().black_box()
+        sum_times.push(std.perf.now_ns() - start)
+        sum_check = r
+    }
+    report("array sum", sum_times, sum_check)?
+
+    let max_times: Vec<u64> = []
+    let max_check: f64 = 0.0
+    for _ in 0u64..15 {
+        let start = std.perf.now_ns()
+        let r = square.max()?.black_box()
+        max_times.push(std.perf.now_ns() - start)
+        max_check = r
+    }
+    report("array max", max_times, max_check)?
+}

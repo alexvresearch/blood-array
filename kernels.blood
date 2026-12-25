@@ -176,6 +176,17 @@ pub fn View.map_lanes<T: Elem + std.Copy, U: Elem + std.Copy>(v: View<T>, axis: 
 @derive(Copy, std.Eq, std.Show)
 priv enum Op { Plus, Minus, Times, Over, Larger, Smaller }
 
+priv fn apply_op<T: Elem + Num + std.Copy>(op: Op, a: T, b: T) -> T {
+    match op {
+        .Plus => a.plus(b),
+        .Minus => a.minus(b),
+        .Times => a.times(b),
+        .Over => a.over(b),
+        .Larger => a.larger(b),
+        .Smaller => a.smaller(b),
+    }
+}
+
 priv fn combine_run<T: Elem + Num + std.Copy>(op: Op, p: [T], q: [T], mut out: [T]) {
     let n = out.len()
     let a = p[0..n]
@@ -187,6 +198,17 @@ priv fn combine_run<T: Elem + Num + std.Copy>(op: Op, p: [T], q: [T], mut out: [
         .Over => for j in 0..n { out[j] = a[j].over(b[j]) },
         .Larger => for j in 0..n { out[j] = a[j].larger(b[j]) },
         .Smaller => for j in 0..n { out[j] = a[j].smaller(b[j]) },
+    }
+}
+
+/// `out[j] = src[j] op k`, with one bounds proof for the whole run.
+priv fn scale_run<T: Elem + Num + std.Copy>(op: Op, src: [T], k: T, mut out: [T]) {
+    let n = out.len()
+    let a = src[0..n]
+    match op {
+        .Times => for j in 0..n { out[j] = a[j].times(k) },
+        .Plus => for j in 0..n { out[j] = a[j].plus(k) },
+        _ => for j in 0..n { out[j] = apply_op(op, a[j], k) },
     }
 }
 
@@ -225,8 +247,155 @@ priv fn reduce_run<T: Elem + Num + std.Copy>(op: Op, xs: [T], init: T) -> T from
     acc[0].own()
 }
 
+priv fn dense_rows<T: Elem + std.Copy>(v: View<T>) -> bool {
+    v.dims.len() == 2 && v.strides.len() == 2 && v.strides[1] == 1 && v.strides[0] == v.dims[1].to_i64()
+}
+priv fn dense_cols<T: Elem + std.Copy>(v: View<T>) -> bool {
+    v.dims.len() == 2 && v.strides.len() == 2 && v.strides[0] == 1 && v.strides[1] == v.dims[0].to_i64()
+}
+priv fn dense_flat<T: Elem + std.Copy>(v: View<T>) -> bool {
+    if v.offset != 0 { return false }
+    if v.dims.is_empty() { return v.data.len() == 1 }
+    let want = row_major(v.dims)
+    if v.strides.len() != want.len() { return false }
+    for i in 0..want.len() { if v.strides[i] != want[i] { return false } }
+    true
+}
+
+priv fn stride_u(step: i64) -> u64 { step.to_u64() }
+
+/// Same-shape 2-D combine where the left view is row-major and the right view is a transpose.
+priv fn combine_transposed<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>, op: Op) -> Array<T> from {} fails { Error } {
+    let rows = a.dims[0]
+    let cols = a.dims[1]
+    let total = count(a.dims)?
+    let out: Vec<T> = Vec.with_capacity(total)
+    let a_row = stride_u(a.strides[0])
+    let b_col = stride_u(b.strides[1])
+    let b_step = stride_u(b.strides[0])
+    match op {
+        .Plus => for i in 0..rows {
+            let arow = a.offset + i * a_row
+            for j in 0..cols { out.push(a.data[arow + j].plus(b.data[b.offset + i * b_step + j * b_col])) }
+        },
+        .Minus => for i in 0..rows {
+            let arow = a.offset + i * a_row
+            for j in 0..cols { out.push(a.data[arow + j].minus(b.data[b.offset + i * b_step + j * b_col])) }
+        },
+        .Times => for i in 0..rows {
+            let arow = a.offset + i * a_row
+            for j in 0..cols { out.push(a.data[arow + j].times(b.data[b.offset + i * b_step + j * b_col])) }
+        },
+        .Over => for i in 0..rows {
+            let arow = a.offset + i * a_row
+            for j in 0..cols { out.push(a.data[arow + j].over(b.data[b.offset + i * b_step + j * b_col])) }
+        },
+        .Larger => for i in 0..rows {
+            let arow = a.offset + i * a_row
+            for j in 0..cols { out.push(a.data[arow + j].larger(b.data[b.offset + i * b_step + j * b_col])) }
+        },
+        .Smaller => for i in 0..rows {
+            let arow = a.offset + i * a_row
+            for j in 0..cols { out.push(a.data[arow + j].smaller(b.data[b.offset + i * b_step + j * b_col])) }
+        },
+    }
+    Array { data: move out, dims: a.dims.clone() }
+}
+
+/// Same-shape 2-D combine where the left view is a transpose and the right view is row-major.
+priv fn combine_left_transposed<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>, op: Op) -> Array<T> from {} fails { Error } {
+    let rows = a.dims[0]
+    let cols = a.dims[1]
+    let total = count(a.dims)?
+    let out: Vec<T> = Vec.with_capacity(total)
+    let b_row = stride_u(b.strides[0])
+    let a_col = stride_u(a.strides[1])
+    let a_step = stride_u(a.strides[0])
+    match op {
+        .Plus => for i in 0..rows {
+            let brow = b.offset + i * b_row
+            for j in 0..cols { out.push(a.data[a.offset + i * a_step + j * a_col].plus(b.data[brow + j])) }
+        },
+        .Minus => for i in 0..rows {
+            let brow = b.offset + i * b_row
+            for j in 0..cols { out.push(a.data[a.offset + i * a_step + j * a_col].minus(b.data[brow + j])) }
+        },
+        .Times => for i in 0..rows {
+            let brow = b.offset + i * b_row
+            for j in 0..cols { out.push(a.data[a.offset + i * a_step + j * a_col].times(b.data[brow + j])) }
+        },
+        .Over => for i in 0..rows {
+            let brow = b.offset + i * b_row
+            for j in 0..cols { out.push(a.data[a.offset + i * a_step + j * a_col].over(b.data[brow + j])) }
+        },
+        .Larger => for i in 0..rows {
+            let brow = b.offset + i * b_row
+            for j in 0..cols { out.push(a.data[a.offset + i * a_step + j * a_col].larger(b.data[brow + j])) }
+        },
+        .Smaller => for i in 0..rows {
+            let brow = b.offset + i * b_row
+            for j in 0..cols { out.push(a.data[a.offset + i * a_step + j * a_col].smaller(b.data[brow + j])) }
+        },
+    }
+    Array { data: move out, dims: a.dims.clone() }
+}
+
+priv fn dense_1d<T: Elem + std.Copy>(v: View<T>) -> bool {
+    v.dims.len() == 1 && v.strides.len() == 1 && v.strides[0] == 1
+}
+
+/// Row-major 2-D left operand plus a 1-D right operand of the same width.
+priv fn combine_row_broadcast<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>, op: Op) -> Array<T> from {} fails { Error } {
+    let rows = a.dims[0]
+    let cols = a.dims[1]
+    let total = count(a.dims)?
+    let out: Vec<T> = Vec.filled(total, Elem.zero<T>())
+    let a_row = stride_u(a.strides[0])
+    let row = b.data[b.offset..b.offset + cols]
+    for i in 0..rows {
+        let arow = a.offset + i * a_row
+        let orow = i * cols
+        combine_run(op, a.data[arow..arow + cols], row, mut out.slice_mut(orow, orow + cols))
+    }
+    Array { data: move out, dims: a.dims.clone() }
+}
+
+/// 1-D left operand plus a row-major 2-D right operand of the same width.
+priv fn combine_row_broadcast_left<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>, op: Op) -> Array<T> from {} fails { Error } {
+    let rows = b.dims[0]
+    let cols = b.dims[1]
+    let total = count(b.dims)?
+    let out: Vec<T> = Vec.filled(total, Elem.zero<T>())
+    let b_row = stride_u(b.strides[0])
+    let row = a.data[a.offset..a.offset + cols]
+    for i in 0..rows {
+        let brow = b.offset + i * b_row
+        let orow = i * cols
+        combine_run(op, row, b.data[brow..brow + cols], mut out.slice_mut(orow, orow + cols))
+    }
+    Array { data: move out, dims: b.dims.clone() }
+}
+
 /// `zip` for a built-in operation.
 priv fn combine<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>, op: Op) -> Array<T> from {} fails { Error } {
+    if a.dims == b.dims && dense_flat(a) && dense_flat(b) {
+        let total = count(a.dims)?
+        let out: Vec<T> = Vec.filled(total, Elem.zero<T>())
+        combine_run(op, a.data[a.offset..a.offset + total], b.data[b.offset..b.offset + total], mut out.slice_mut(0, total))
+        return Array { data: move out, dims: a.dims.clone() }
+    }
+    if a.dims == b.dims && dense_rows(a) && dense_cols(b) {
+        return combine_transposed(a, b, op)?
+    }
+    if a.dims == b.dims && dense_cols(a) && dense_rows(b) {
+        return combine_left_transposed(a, b, op)?
+    }
+    if dense_rows(a) && dense_1d(b) && a.dims[1] == b.dims[0] {
+        return combine_row_broadcast(a, b, op)?
+    }
+    if dense_1d(a) && dense_rows(b) && a.dims[0] == b.dims[1] {
+        return combine_row_broadcast_left(a, b, op)?
+    }
     let shape = broadcast_shape(a.dims, b.dims)?
     let x = a.broadcast_to(shape)?
     let y = b.broadcast_to(shape)?
