@@ -728,101 +728,23 @@ priv fn zip_row_add_loop<T: Elem + Num + std.Copy>(xs: [T], row: [T], cols: u64)
 }
 
 priv fn zip_add_f64(xs: [f64], ys: [f64]) -> Vec<f64> {
-    let out = xs.to_vec()
-    let n = out.len()
-    let rhs = ys[0..n]
-    let i: u64 = 0
-    while i + 8 <= n {
-        out[i] = out[i] + rhs[i]
-        out[i + 1] = out[i + 1] + rhs[i + 1]
-        out[i + 2] = out[i + 2] + rhs[i + 2]
-        out[i + 3] = out[i + 3] + rhs[i + 3]
-        out[i + 4] = out[i + 4] + rhs[i + 4]
-        out[i + 5] = out[i + 5] + rhs[i + 5]
-        out[i + 6] = out[i + 6] + rhs[i + 6]
-        out[i + 7] = out[i + 7] + rhs[i + 7]
-        i = i + 8
-    }
-    while i < n { out[i] = out[i] + rhs[i]; i = i + 1 }
-    move out
+    Vec.from_fn(xs.len(), { i => xs[i] + ys[i] })
 }
 
 priv fn zip_sub_f64(xs: [f64], ys: [f64]) -> Vec<f64> {
-    let out = xs.to_vec()
-    let n = out.len()
-    let rhs = ys[0..n]
-    let i: u64 = 0
-    while i + 8 <= n {
-        out[i] = out[i] - rhs[i]
-        out[i + 1] = out[i + 1] - rhs[i + 1]
-        out[i + 2] = out[i + 2] - rhs[i + 2]
-        out[i + 3] = out[i + 3] - rhs[i + 3]
-        out[i + 4] = out[i + 4] - rhs[i + 4]
-        out[i + 5] = out[i + 5] - rhs[i + 5]
-        out[i + 6] = out[i + 6] - rhs[i + 6]
-        out[i + 7] = out[i + 7] - rhs[i + 7]
-        i = i + 8
-    }
-    while i < n { out[i] = out[i] - rhs[i]; i = i + 1 }
-    move out
+    Vec.from_fn(xs.len(), { i => xs[i] - ys[i] })
 }
 
 priv fn zip_mul_f64(xs: [f64], ys: [f64]) -> Vec<f64> {
-    let out = xs.to_vec()
-    let n = out.len()
-    let rhs = ys[0..n]
-    let i: u64 = 0
-    while i + 8 <= n {
-        out[i] = out[i] * rhs[i]
-        out[i + 1] = out[i + 1] * rhs[i + 1]
-        out[i + 2] = out[i + 2] * rhs[i + 2]
-        out[i + 3] = out[i + 3] * rhs[i + 3]
-        out[i + 4] = out[i + 4] * rhs[i + 4]
-        out[i + 5] = out[i + 5] * rhs[i + 5]
-        out[i + 6] = out[i + 6] * rhs[i + 6]
-        out[i + 7] = out[i + 7] * rhs[i + 7]
-        i = i + 8
-    }
-    while i < n { out[i] = out[i] * rhs[i]; i = i + 1 }
-    move out
+    Vec.from_fn(xs.len(), { i => xs[i] * ys[i] })
 }
 
 priv fn map_times_f64(xs: [f64], k: f64) -> Vec<f64> {
-    let out = xs.to_vec()
-    let n = out.len()
-    let i: u64 = 0
-    while i + 8 <= n {
-        out[i] = out[i] * k
-        out[i + 1] = out[i + 1] * k
-        out[i + 2] = out[i + 2] * k
-        out[i + 3] = out[i + 3] * k
-        out[i + 4] = out[i + 4] * k
-        out[i + 5] = out[i + 5] * k
-        out[i + 6] = out[i + 6] * k
-        out[i + 7] = out[i + 7] * k
-        i = i + 8
-    }
-    while i < n { out[i] = out[i] * k; i = i + 1 }
-    move out
+    Vec.from_fn(xs.len(), { i => xs[i] * k })
 }
 
 priv fn map_plus_f64(xs: [f64], k: f64) -> Vec<f64> {
-    let out = xs.to_vec()
-    let n = out.len()
-    let i: u64 = 0
-    while i + 8 <= n {
-        out[i] = out[i] + k
-        out[i + 1] = out[i + 1] + k
-        out[i + 2] = out[i + 2] + k
-        out[i + 3] = out[i + 3] + k
-        out[i + 4] = out[i + 4] + k
-        out[i + 5] = out[i + 5] + k
-        out[i + 6] = out[i + 6] + k
-        out[i + 7] = out[i + 7] + k
-        i = i + 8
-    }
-    while i < n { out[i] = out[i] + k; i = i + 1 }
-    move out
+    Vec.from_fn(xs.len(), { i => xs[i] + k })
 }
 
 priv fn zip_row_add_f64(xs: [f64], row: [f64], cols: u64) -> Vec<f64> {
@@ -832,16 +754,11 @@ priv fn zip_row_add_f64(xs: [f64], row: [f64], cols: u64) -> Vec<f64> {
     for r in 0..rows {
         let base = r * cols
         let j: u64 = 0
-        while j + 8 <= cols {
-            out[base + j] = out[base + j] + row[j]
-            out[base + j + 1] = out[base + j + 1] + row[j + 1]
-            out[base + j + 2] = out[base + j + 2] + row[j + 2]
-            out[base + j + 3] = out[base + j + 3] + row[j + 3]
-            out[base + j + 4] = out[base + j + 4] + row[j + 4]
-            out[base + j + 5] = out[base + j + 5] + row[j + 5]
-            out[base + j + 6] = out[base + j + 6] + row[j + 6]
-            out[base + j + 7] = out[base + j + 7] + row[j + 7]
-            j = j + 8
+        while j + 4 <= cols {
+            let a = std.simd.f64x4.load_slice(out, base + j)
+            let b = std.simd.f64x4.load_slice(row, j)
+            std.simd.f64x4.store_slice(std.simd.f64x4.add(a, b), mut out, base + j)
+            j = j + 4
         }
         while j < cols { out[base + j] = out[base + j] + row[j]; j = j + 1 }
     }
@@ -849,94 +766,19 @@ priv fn zip_row_add_f64(xs: [f64], row: [f64], cols: u64) -> Vec<f64> {
 }
 
 priv fn zip_add_f32(xs: [f32], ys: [f32]) -> Vec<f32> {
-    let out = xs.to_vec()
-    let n = out.len()
-    let i: u64 = 0
-    while i + 8 <= n {
-        out[i] = out[i] + ys[i]
-        out[i + 1] = out[i + 1] + ys[i + 1]
-        out[i + 2] = out[i + 2] + ys[i + 2]
-        out[i + 3] = out[i + 3] + ys[i + 3]
-        out[i + 4] = out[i + 4] + ys[i + 4]
-        out[i + 5] = out[i + 5] + ys[i + 5]
-        out[i + 6] = out[i + 6] + ys[i + 6]
-        out[i + 7] = out[i + 7] + ys[i + 7]
-        i = i + 8
-    }
-    while i < n { out[i] = out[i] + ys[i]; i = i + 1 }
-    move out
+    Vec.from_fn(xs.len(), { i => xs[i] + ys[i] })
 }
 priv fn zip_sub_f32(xs: [f32], ys: [f32]) -> Vec<f32> {
-    let out = xs.to_vec()
-    let n = out.len()
-    let i: u64 = 0
-    while i + 8 <= n {
-        out[i] = out[i] - ys[i]
-        out[i + 1] = out[i + 1] - ys[i + 1]
-        out[i + 2] = out[i + 2] - ys[i + 2]
-        out[i + 3] = out[i + 3] - ys[i + 3]
-        out[i + 4] = out[i + 4] - ys[i + 4]
-        out[i + 5] = out[i + 5] - ys[i + 5]
-        out[i + 6] = out[i + 6] - ys[i + 6]
-        out[i + 7] = out[i + 7] - ys[i + 7]
-        i = i + 8
-    }
-    while i < n { out[i] = out[i] - ys[i]; i = i + 1 }
-    move out
+    Vec.from_fn(xs.len(), { i => xs[i] - ys[i] })
 }
 priv fn zip_mul_f32(xs: [f32], ys: [f32]) -> Vec<f32> {
-    let out = xs.to_vec()
-    let n = out.len()
-    let i: u64 = 0
-    while i + 8 <= n {
-        out[i] = out[i] * ys[i]
-        out[i + 1] = out[i + 1] * ys[i + 1]
-        out[i + 2] = out[i + 2] * ys[i + 2]
-        out[i + 3] = out[i + 3] * ys[i + 3]
-        out[i + 4] = out[i + 4] * ys[i + 4]
-        out[i + 5] = out[i + 5] * ys[i + 5]
-        out[i + 6] = out[i + 6] * ys[i + 6]
-        out[i + 7] = out[i + 7] * ys[i + 7]
-        i = i + 8
-    }
-    while i < n { out[i] = out[i] * ys[i]; i = i + 1 }
-    move out
+    Vec.from_fn(xs.len(), { i => xs[i] * ys[i] })
 }
 priv fn map_times_f32(xs: [f32], k: f32) -> Vec<f32> {
-    let out = xs.to_vec()
-    let n = out.len()
-    let i: u64 = 0
-    while i + 8 <= n {
-        out[i] = out[i] * k
-        out[i + 1] = out[i + 1] * k
-        out[i + 2] = out[i + 2] * k
-        out[i + 3] = out[i + 3] * k
-        out[i + 4] = out[i + 4] * k
-        out[i + 5] = out[i + 5] * k
-        out[i + 6] = out[i + 6] * k
-        out[i + 7] = out[i + 7] * k
-        i = i + 8
-    }
-    while i < n { out[i] = out[i] * k; i = i + 1 }
-    move out
+    Vec.from_fn(xs.len(), { i => xs[i] * k })
 }
 priv fn map_plus_f32(xs: [f32], k: f32) -> Vec<f32> {
-    let out = xs.to_vec()
-    let n = out.len()
-    let i: u64 = 0
-    while i + 8 <= n {
-        out[i] = out[i] + k
-        out[i + 1] = out[i + 1] + k
-        out[i + 2] = out[i + 2] + k
-        out[i + 3] = out[i + 3] + k
-        out[i + 4] = out[i + 4] + k
-        out[i + 5] = out[i + 5] + k
-        out[i + 6] = out[i + 6] + k
-        out[i + 7] = out[i + 7] + k
-        i = i + 8
-    }
-    while i < n { out[i] = out[i] + k; i = i + 1 }
-    move out
+    Vec.from_fn(xs.len(), { i => xs[i] + k })
 }
 priv fn zip_row_add_f32(xs: [f32], row: [f32], cols: u64) -> Vec<f32> {
     let out = xs.to_vec()
@@ -945,16 +787,11 @@ priv fn zip_row_add_f32(xs: [f32], row: [f32], cols: u64) -> Vec<f32> {
     for r in 0..rows {
         let base = r * cols
         let j: u64 = 0
-        while j + 8 <= cols {
-            out[base + j] = out[base + j] + row[j]
-            out[base + j + 1] = out[base + j + 1] + row[j + 1]
-            out[base + j + 2] = out[base + j + 2] + row[j + 2]
-            out[base + j + 3] = out[base + j + 3] + row[j + 3]
-            out[base + j + 4] = out[base + j + 4] + row[j + 4]
-            out[base + j + 5] = out[base + j + 5] + row[j + 5]
-            out[base + j + 6] = out[base + j + 6] + row[j + 6]
-            out[base + j + 7] = out[base + j + 7] + row[j + 7]
-            j = j + 8
+        while j + 4 <= cols {
+            let a = std.simd.f32x4.load_slice(out, base + j)
+            let b = std.simd.f32x4.load_slice(row, j)
+            std.simd.f32x4.store_slice(std.simd.f32x4.add(a, b), mut out, base + j)
+            j = j + 4
         }
         while j < cols { out[base + j] = out[base + j] + row[j]; j = j + 1 }
     }
