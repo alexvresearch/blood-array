@@ -1,0 +1,52 @@
+/// Complex arrays, named as in NumPy.
+namespace arr
+
+pub fn complex_array(re: Array<f64>, im: Array<f64>) -> Array<Complex> from {} fails { Error } {
+    if re.dims != im.dims { fail Error.ShapeMismatch { left: re.dims.clone(), right: im.dims.clone() } }
+    let out: Vec<Complex> = []
+    for i in 0..re.data.len() { out.push(Complex { re: re.data[i], im: im.data[i] }) }
+    from_vec(move out, re.dims)?
+}
+pub fn as_complex(a: Array<f64>) -> Array<Complex> from {} fails { Error } {
+    let out: Vec<Complex> = [Complex { re: x, im: 0.0 } for x in a.data]
+    from_vec(move out, a.dims)?
+}
+pub fn Array.real(a: Array<Complex>) -> Array<f64> from {} fails { Error } {
+    from_vec([z.re for z in a.data], a.dims)?
+}
+pub fn Array.imag(a: Array<Complex>) -> Array<f64> from {} fails { Error } {
+    from_vec([z.im for z in a.data], a.dims)?
+}
+pub fn Array.conj(a: Array<Complex>) -> Array<Complex> from {} fails { Error } {
+    from_vec([Complex.conj(z) for z in a.data], a.dims)?
+}
+pub fn Array.conjugate(a: Array<Complex>) -> Array<Complex> from {} fails { Error } { a.conj()? }
+pub fn Array.angle(a: Array<Complex>) -> Array<f64> from {} fails { Error } {
+    from_vec([z.arg() for z in a.data], a.dims)?
+}
+pub fn Array.cabs(a: Array<Complex>) -> Array<f64> from {} fails { Error } {
+    from_vec([z.abs() for z in a.data], a.dims)?
+}
+pub fn Array.csqrt(a: Array<Complex>) -> Array<Complex> from {} fails { Error } {
+    from_vec([Complex.sqrt(z) for z in a.data], a.dims)?
+}
+pub fn Array.cexp(a: Array<Complex>) -> Array<Complex> from {} fails { Error } {
+    from_vec([Complex.exp(z) for z in a.data], a.dims)?
+}
+pub fn Array.clog(a: Array<Complex>) -> Array<Complex> from {} fails { Error } {
+    from_vec([Complex.log(z) for z in a.data], a.dims)?
+}
+pub fn Array.iscomplex(a: Array<Complex>) -> Array<bool> from {} fails { Error } {
+    from_vec([z.im != 0.0 for z in a.data], a.dims)?
+}
+pub fn Array.isreal(a: Array<Complex>) -> Array<bool> from {} fails { Error } {
+    from_vec([z.im == 0.0 for z in a.data], a.dims)?
+}
+pub fn iscomplexobj(a: Array<Complex>) -> bool { true }
+pub fn isrealobj_complex(a: Array<Complex>) -> bool { false }
+pub fn real_if_close(a: Array<Complex>, tol: f64 = 100.0) -> Array<f64> from {} fails { Error } {
+    let eps = 2.220446049250313e-16 * tol
+    for z in a.data { if z.im.abs() > eps * (1.0 + z.re.abs()) { fail Error.BadArgument { name: "imag" } } }
+    a.real()?
+}
+pub fn sort_complex(a: Array<Complex>) -> Array<Complex> from {} fails { Error } { a.sort()? }

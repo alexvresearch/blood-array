@@ -84,7 +84,7 @@ priv fn matrix(a: Array<f64>) -> (u64, u64) fails { Error } {
     for x in a.data { if !x.is_finite() { fail Error.BadArgument { name: "a" } } }
     (a.dims[0], a.dims[1])
 }
-priv fn square(a: Array<f64>) -> u64 fails { Error } {
+priv fn square_n(a: Array<f64>) -> u64 fails { Error } {
     let (m, n) = matrix(a)?
     if m != n { fail Error.ShapeMismatch { left: a.dims.clone(), right: a.dims.clone() } }
     n
@@ -97,7 +97,7 @@ priv fn times_matrix(a: [f64], b: [f64], m: u64, k: u64, n: u64) -> Vec<f64> {
 
 /// LU with row swaps, packed in place: `(factors, row order, sign of the order)`.
 priv fn lu(a: Array<f64>) -> (Vec<f64>, Vec<u64>, f64) fails { Error } {
-    let n = square(a)?
+    let n = square_n(a)?
     let f = a.data.clone()
     let order = [i for i in 0..n]
     let sign: f64 = 1.0
@@ -124,7 +124,7 @@ priv fn lu(a: Array<f64>) -> (Vec<f64>, Vec<u64>, f64) fails { Error } {
 
 /// Solves `a x = b` for a vector or a matrix of right-hand sides.
 pub fn solve(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } {
-    let n = square(a)?
+    let n = square_n(a)?
     if b.dims.is_empty() || b.dims.len() > 2 || b.dims[0] != n { fail Error.ShapeMismatch { left: a.dims.clone(), right: b.dims.clone() } }
     let (f, order, _) = lu(a)?
     for i in 0..n { if f[i * n + i] == 0.0 { fail Error.Singular } }
@@ -139,9 +139,9 @@ pub fn solve(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error }
     }
     from_vec(move x, b.dims)?
 }
-pub fn inv(a: Array<f64>) -> Array<f64> from {} fails { Error } { solve(a, eye(square(a)?)?)? }
+pub fn inv(a: Array<f64>) -> Array<f64> from {} fails { Error } { solve(a, eye(square_n(a)?)?)? }
 pub fn det(a: Array<f64>) -> f64 fails { Error } {
-    let n = square(a)?
+    let n = square_n(a)?
     let (f, _, sign) = lu(a)?
     let acc = sign
     for i in 0..n { acc = acc * f[i * n + i] }
@@ -149,7 +149,7 @@ pub fn det(a: Array<f64>) -> f64 fails { Error } {
 }
 /// Sign and natural log of the absolute determinant.
 pub fn slogdet(a: Array<f64>) -> (f64, f64) fails { Error } {
-    let n = square(a)?
+    let n = square_n(a)?
     let (f, _, sign) = lu(a)?
     let log: f64 = 0.0
     for i in 0..n {
@@ -162,7 +162,7 @@ pub fn slogdet(a: Array<f64>) -> (f64, f64) fails { Error } {
 }
 /// Lower-triangular `L` with `L L^T = a`. Only the lower half of `a` is read.
 pub fn cholesky(a: Array<f64>) -> Array<f64> from {} fails { Error } {
-    let n = square(a)?
+    let n = square_n(a)?
     let l = zeros([n, n])?
     for j in 0..n { for i in j..n {
         let acc = a.data[i * n + j]
@@ -212,7 +212,7 @@ priv fn reflect(mut a: Vec<f64>, v: [f64], top: u64, rows: u64, cols: u64, left:
 /// Eigenvalues in ascending order and matching unit eigenvectors, as columns, of a symmetric
 /// matrix. Only the lower half is read. Each vector's sign is arbitrary, as in NumPy.
 pub fn eigh(s: Array<f64>) -> (Array<f64>, Array<f64>) from {} fails { Error } {
-    let n = square(s)?
+    let n = square_n(s)?
     let a = [if i % std.num.max(n, 1) <= i / std.num.max(n, 1) { s.data[i] } else { s.data[(i % n) * n + i / n] } for i in 0..n * n]
     let v = eye(n)?.into_values()
     let total: f64 = 0.0
@@ -371,7 +371,7 @@ pub fn lstsq(a: Array<f64>, b: Array<f64>) -> Lstsq fails { Error } {
 }
 /// `a` multiplied by itself `n` times; negative powers use the inverse.
 pub fn matrix_power(a: Array<f64>, n: i64) -> Array<f64> from {} fails { Error } {
-    let size = square(a)?
+    let size = square_n(a)?
     let base = if n < 0 { inv(a)? } else { a.clone() }
     let out = eye(size)?
     let left = if n < 0 { (-n).to_u64() } else { n.to_u64() }
@@ -401,3 +401,219 @@ pub fn matrix_norm(a: Array<f64>, ord: Norm) -> f64 fails { Error } {
 }
 /// Ratio of the largest to the smallest singular value.
 pub fn cond(a: Array<f64>) -> f64 fails { Error } { let s = svd(a)?.s; s.max()? / s.min()? }
+
+pub fn eigvalsh(a: Array<f64>) -> Array<f64> from {} fails { Error } { eigh(a)?.0 }
+pub fn svdvals(a: Array<f64>) -> Array<f64> from {} fails { Error } { svd(a)?.s }
+pub fn vector_norm(a: Array<f64>, ord: f64 = 2.0) -> f64 fails { Error } {
+    if ord == 2.0 { return norm(a) }
+    if ord == 1.0 { return a.absolute()?.sum() }
+    if ord == std.f64.INFINITY { return a.absolute()?.max()? }
+    if ord == 0.0 { return a.count_nonzero().to_f64() }
+    let acc: f64 = 0.0
+    for x in a.data { acc = acc + x.abs().pow(ord) }
+    acc.pow(1.0 / ord)
+}
+
+/// Eigenvalues of a real square matrix, as complex numbers, by reducing to Hessenberg form
+/// and running implicit double-shift QR.
+pub fn eigvals(a: Array<f64>) -> Array<Complex> from {} fails { Error } {
+    let n = square_n(a)?
+    if n == 0 { return from_vec([], [0])? }
+    let h = hessenberg(a.data.clone(), n)
+    qr_eig(mut h, n)?
+}
+pub fn eig(a: Array<f64>) -> (Array<Complex>, Array<Complex>) from {} fails { Error } {
+    let w = eigvals(a)?
+    let n = w.data.len()
+    // Eigenvectors by inverse iteration on each eigenvalue, with a small shift.
+    let vecs: Vec<Complex> = []
+    for k in 0..n {
+        let v = inverse_vector(a, w.data[k], k)?
+        for z in v { vecs.push(z) }
+    }
+    (move w, from_vec(move vecs, [n, n])?)
+}
+
+priv fn hessenberg(move src: Vec<f64>, n: u64) -> Vec<f64> {
+    let a = move src
+    for k in 0..n {
+        if k + 2 >= n { break }
+        let scale: f64 = 0.0
+        for i in k + 1..n { scale = scale.hypot(a[i * n + k]) }
+        if scale == 0.0 { continue }
+        let pivot = a[(k + 1) * n + k]
+        let sigma = if pivot >= 0.0 { scale } else { -scale }
+        a[(k + 1) * n + k] = pivot + sigma
+        let beta = sigma * a[(k + 1) * n + k]
+        for j in k + 1..n {
+            let t: f64 = 0.0
+            for i in k + 1..n { t = t + a[i * n + k] * a[i * n + j] }
+            t = t / beta
+            for i in k + 1..n { a[i * n + j] = a[i * n + j] - t * a[i * n + k] }
+        }
+        for i in 0..n {
+            let t: f64 = 0.0
+            for j in k + 1..n { t = t + a[i * n + j] * a[j * n + k] }
+            t = t / beta
+            for j in k + 1..n { a[i * n + j] = a[i * n + j] - t * a[j * n + k] }
+        }
+        a[(k + 1) * n + k] = -sigma
+        for i in k + 2..n { a[i * n + k] = 0.0 }
+    }
+    move a
+}
+
+priv fn qr_eig(mut h: Vec<f64>, n: u64) -> Array<Complex> from {} fails { Error } {
+    let out: Vec<Complex> = Vec.filled(n, Complex.zero())
+    let hi = n
+    let iter: u64 = 0
+    while hi > 0 && iter < 60 * n + 20 {
+        iter = iter + 1
+        if hi == 1 {
+            out[0] = Complex { re: h[0], im: 0.0 }
+            break
+        }
+        let l = hi - 1
+        while l > 0 {
+            let s = h[(l - 1) * n + l - 1].abs() + h[l * n + l].abs()
+            if h[l * n + l - 1].abs() <= 1e-14 * std.num.max(s, 1e-300) { h[l * n + l - 1] = 0.0; break }
+            l = l - 1
+        }
+        if l == hi - 1 {
+            out[hi - 1] = Complex { re: h[(hi - 1) * n + hi - 1], im: 0.0 }
+            hi = hi - 1
+            continue
+        }
+        if l == hi - 2 {
+            let p = hi - 2
+            let q = hi - 1
+            let a = h[p * n + p]
+            let b = h[p * n + q]
+            let c = h[q * n + p]
+            let d = h[q * n + q]
+            let tr = a + d
+            let det = a * d - b * c
+            let disc = tr * tr / 4.0 - det
+            if disc >= 0.0 {
+                let r = disc.sqrt()
+                out[p] = Complex { re: tr / 2.0 + r, im: 0.0 }
+                out[q] = Complex { re: tr / 2.0 - r, im: 0.0 }
+            } else {
+                let r = (-disc).sqrt()
+                out[p] = Complex { re: tr / 2.0, im: r }
+                out[q] = Complex { re: tr / 2.0, im: -r }
+            }
+            hi = hi - 2
+            continue
+        }
+        // Wilkinson shift from the trailing 2x2 block.
+        let p = hi - 2
+        let q = hi - 1
+        let a = h[p * n + p]
+        let b = h[p * n + q]
+        let c = h[q * n + p]
+        let d = h[q * n + q]
+        let tr = a + d
+        let det = a * d - b * c
+        let disc = tr * tr / 4.0 - det
+        let shift = if disc >= 0.0 {
+            let r = disc.sqrt()
+            let s1 = tr / 2.0 + r
+            let s2 = tr / 2.0 - r
+            if (s1 - d).abs() < (s2 - d).abs() { s1 } else { s2 }
+        } else { d }
+        for i in 0..hi { h[i * n + i] = h[i * n + i] - shift }
+        // One Francis QR step on the unreduced block l..hi.
+        for k in l..hi - 1 {
+            let x = h[k * n + k]
+            let y = h[(k + 1) * n + k]
+            let r = x.hypot(y)
+            if r == 0.0 { continue }
+            let cs = x / r
+            let sn = y / r
+            h[k * n + k] = r
+            h[(k + 1) * n + k] = 0.0
+            for j in k + 1..hi {
+                let t1 = h[k * n + j]
+                let t2 = h[(k + 1) * n + j]
+                h[k * n + j] = cs * t1 + sn * t2
+                h[(k + 1) * n + j] = -sn * t1 + cs * t2
+            }
+            let top = std.num.min(k + 2, hi - 1)
+            for i in 0..=top {
+                let t1 = h[i * n + k]
+                let t2 = h[i * n + k + 1]
+                h[i * n + k] = cs * t1 + sn * t2
+                h[i * n + k + 1] = -sn * t1 + cs * t2
+            }
+        }
+        for i in 0..hi { h[i * n + i] = h[i * n + i] + shift }
+    }
+    if hi > 0 && iter >= 60 * n + 20 { fail Error.NotConverged }
+    from_vec(move out, [n])?
+}
+
+priv fn inverse_vector(a: Array<f64>, lambda: Complex, seed: u64) -> Vec<Complex> from {} fails { Error } {
+    let n = a.dims[0]
+    let v: Vec<Complex> = [Complex { re: if i == seed % n { 1.0 } else { 0.1 }, im: 0.0 } for i in 0..n]
+    let shift = Complex { re: lambda.re + 1e-8, im: lambda.im }
+    for _ in 0u64..8 {
+        // Solve (A - shift I) x = v by complex Gaussian elimination.
+        let m: Vec<Complex> = []
+        let rhs = v.clone()
+        for i in 0..n { for j in 0..n {
+            let re = a.data[i * n + j] - if i == j { shift.re } else { 0.0 }
+            let im = if i == j { -shift.im } else { 0.0 }
+            m.push(Complex { re, im })
+        } }
+        for k in 0..n {
+            let p = k
+            for i in k + 1..n { if m[i * n + k].abs() > m[p * n + k].abs() { p = i } }
+            if p != k {
+                for j in 0..n { let t = m[k * n + j]; m[k * n + j] = m[p * n + j]; m[p * n + j] = t }
+                let t = rhs[k]; rhs[k] = rhs[p]; rhs[p] = t
+            }
+            let piv = m[k * n + k]
+            if piv.abs() == 0.0 { continue }
+            for i in k + 1..n {
+                let f = Complex.over(m[i * n + k], piv)
+                for j in k..n { m[i * n + j] = Complex.minus(m[i * n + j], Complex.times(f, m[k * n + j])) }
+                rhs[i] = Complex.minus(rhs[i], Complex.times(f, rhs[k]))
+            }
+        }
+        for back in 0..n {
+            let i = n - 1 - back
+            let acc = rhs[i]
+            for j in i + 1..n { acc = Complex.minus(acc, Complex.times(m[i * n + j], v[j])) }
+            let piv = m[i * n + i]
+            v[i] = if piv.abs() == 0.0 { acc } else { Complex.over(acc, piv) }
+        }
+        let nrm: f64 = 0.0
+        for z in v { nrm = nrm.hypot(z.abs()) }
+        if nrm > 0.0 { for i in 0..n { v[i] = Complex { re: v[i].re / nrm, im: v[i].im / nrm } } }
+    }
+    move v
+}
+
+pub fn tensorinv(a: Array<f64>, ind: u64 = 2) -> Array<f64> from {} fails { Error } {
+    if ind == 0 || ind >= a.dims.len() { fail Error.BadArgument { name: "ind" } }
+    let left: u64 = 1
+    let right: u64 = 1
+    for i in 0..ind { left = left * a.dims[i] }
+    for i in ind..a.dims.len() { right = right * a.dims[i] }
+    if left != right { fail Error.ShapeMismatch { left: [left], right: [right] } }
+    let sq = a.clone().reshape([left, right])?
+    let inv_m = inv(sq)?
+    let dims: Vec<u64> = []
+    for i in ind..a.dims.len() { dims.push(a.dims[i]) }
+    for i in 0..ind { dims.push(a.dims[i]) }
+    inv_m.reshape(dims)?
+}
+pub fn tensorsolve(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } {
+    let n = b.data.len()
+    if a.data.len() != n * n { fail Error.BadLength { expected: n * n, actual: a.data.len() } }
+    let sq = a.clone().reshape([n, n])?
+    let rhs = b.clone().reshape([n])?
+    let x = solve(sq, rhs)?
+    x.reshape(b.dims)?
+}

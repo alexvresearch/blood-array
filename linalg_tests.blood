@@ -2,13 +2,13 @@
 /// repeated values are free. Their unique parts are compared with NumPy in `conform`.
 namespace arr
 
-fn random(rows: u64, cols: u64, seed: u64) -> Array<f64> fails { Error } {
+fn random_matrix(rows: u64, cols: u64, seed: u64) -> Array<f64> fails { Error } {
     let r = std.rand.seeded(seed)
     from_vec([r.normal() for _ in 0..rows * cols], [rows, cols])?
 }
 /// A matrix of rank `rank` at most.
 fn thin(rows: u64, cols: u64, rank: u64, seed: u64) -> Array<f64> fails { Error } {
-    random(rows, rank, seed)?.dot(random(rank, cols, seed + 100)?)?
+    random_matrix(rows, rank, seed)?.dot(random_matrix(rank, cols, seed + 100)?)?
 }
 fn t(a: Array<f64>) -> Array<f64> fails { Error } { a.view().transpose().to_array()? }
 fn near(a: Array<f64>, b: Array<f64>, tol: f64) -> bool fails { Error } {
@@ -30,12 +30,12 @@ fn svd_holds(a: Array<f64>) -> bool fails { Error } {
 
 test "svd rebuilds matrices of every shape and rank" (seed: u64) {
     for m in 1u64..7 { for n in 1u64..7 {
-        assert svd_holds(random(m, n, seed)?)?
+        assert svd_holds(random_matrix(m, n, seed)?)?
         for rank in 1u64..3 { assert svd_holds(thin(m, n, rank, seed)?)? }
         assert svd_holds(zeros([m, n])?)?
         assert svd_holds(ones([m, n])?)?
     } }
-    assert svd_holds(random(40, 25, seed)?)?
+    assert svd_holds(random_matrix(40, 25, seed)?)?
     assert svd_holds(thin(30, 30, 7, seed)?)?
 }
 
@@ -51,7 +51,7 @@ test "svd keeps small singular values and extreme scales" {
 test "eigh rebuilds symmetric matrices, including repeated values" (seed: u64) {
     for n in 1u64..9 {
         for kind in 0u64..3 {
-            let r = random(n, n, seed)?
+            let r = random_matrix(n, n, seed)?
             let a = if kind == 0 { r.add(t(r)?)? } else if kind == 1 { ones([n, n])? } else { eye(n)?.scale(2.0)? }
             let (w, v) = eigh(a)?
             for i in 1..n { assert w.values()[i - 1] <= w.values()[i] }
@@ -69,7 +69,7 @@ test "eigh and cholesky read only the lower half" {
 
 test "qr rebuilds matrices of every shape" (seed: u64) {
     for m in 1u64..7 { for n in 1u64..7 {
-        for a in [random(m, n, seed)?, thin(m, n, 1, seed)?, zeros([m, n])?] {
+        for a in [random_matrix(m, n, seed)?, thin(m, n, 1, seed)?, zeros([m, n])?] {
             let (q, r) = qr(a)?
             assert orthonormal(q)? && near(q.dot(r)?, a, 1e-13 * (1.0 + norm(a)))?
             assert r.view().tril(-1)?.count_nonzero() == 0

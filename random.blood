@@ -1,0 +1,451 @@
+/// Pseudorandom numbers, following `numpy.random` with a PCG32 stream.
+namespace arr
+
+@derive(Copy, std.Eq, std.Show)
+pub struct Generator { priv state: u64, priv inc: u64 }
+
+pub fn Generator.new(seed: u64) -> Generator {
+    let g = Generator { state: 0, inc: (seed << 1) | 1 }
+    let _ = g.next_u32()
+    g.state = g.state + seed
+    let _ = g.next_u32()
+    g
+}
+pub fn default_rng(seed: u64 = 0) -> Generator { Generator.new(seed) }
+pub fn seed(seed: u64) -> Generator { Generator.new(seed) }
+
+@overflow(wrap)
+priv fn pcg_step(state: u64, inc: u64) -> u64 { state * 6364136223846793005 + inc }
+
+priv fn Generator.next_u32(mut g: Generator) -> u32 {
+    let old = g.state
+    g.state = pcg_step(old, g.inc)
+    let xorshifted = (((old >> 18) ^ old) >> 27).to_u32()
+    let rot = (old >> 59).to_u32()
+    if rot == 0 { xorshifted } else { (xorshifted >> rot) | (xorshifted << (32 - rot)) }
+}
+priv fn Generator.unit(mut g: Generator) -> f64 {
+    let hi = g.next_u32().to_u64()
+    let lo = g.next_u32().to_u64()
+    ((hi << 21) + (lo >> 11)).to_f64() / 9007199254740992.0
+}
+priv fn Generator.normal_one(mut g: Generator) -> f64 {
+    // Box-Muller, keeping the spare value unused so every call is independent of a cache.
+    let u = std.num.max(g.unit(), 1e-16)
+    let v = g.unit()
+    (-2.0 * u.ln()).sqrt() * (2.0 * std.f64.PI * v).cos()
+}
+
+pub fn Generator.random(mut g: Generator, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    let n = count(shape)?
+    from_vec([g.unit() for _ in 0..n], shape)?
+}
+pub fn Generator.uniform(mut g: Generator, low: f64, high: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    let n = count(shape)?
+    from_vec([low + (high - low) * g.unit() for _ in 0..n], shape)?
+}
+pub fn Generator.standard_normal(mut g: Generator, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    let n = count(shape)?
+    from_vec([g.normal_one() for _ in 0..n], shape)?
+}
+pub fn Generator.normal(mut g: Generator, loc: f64, scale: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    let z = g.standard_normal(shape)?
+    z.scale(scale)?.shift(loc)?
+}
+pub fn Generator.integers(mut g: Generator, low: i64, high: i64, shape: [u64]) -> Array<i64> from {} fails { Error } {
+    if high <= low { fail Error.BadArgument { name: "high" } }
+    let span = (high - low).to_u64()
+    let n = count(shape)?
+    from_vec([low + (g.next_u32().to_u64() % span).to_i64() for _ in 0..n], shape)?
+}
+pub fn Generator.randint(mut g: Generator, low: i64, high: i64, shape: [u64]) -> Array<i64> from {} fails { Error } {
+    g.integers(low, high, shape)?
+}
+pub fn Generator.rand(mut g: Generator, shape: [u64]) -> Array<f64> from {} fails { Error } { g.random(shape)? }
+pub fn Generator.randn(mut g: Generator, shape: [u64]) -> Array<f64> from {} fails { Error } { g.standard_normal(shape)? }
+pub fn Generator.exponential(mut g: Generator, scale: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    if !(scale > 0.0) { fail Error.BadArgument { name: "scale" } }
+    let n = count(shape)?
+    from_vec([-scale * std.num.max(g.unit(), 1e-16).ln() for _ in 0..n], shape)?
+}
+pub fn Generator.standard_exponential(mut g: Generator, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    g.exponential(1.0, shape)?
+}
+pub fn Generator.laplace(mut g: Generator, loc: f64, scale: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    let n = count(shape)?
+    from_vec([
+        loc - scale * (if g.unit() < 0.5 { -1.0 } else { 1.0 }) * std.num.max(g.unit(), 1e-16).ln()
+        for _ in 0..n
+    ], shape)?
+}
+pub fn Generator.logistic(mut g: Generator, loc: f64, scale: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    let n = count(shape)?
+    from_vec([
+        loc + scale * (std.num.max(g.unit(), 1e-16) / std.num.max(1.0 - g.unit(), 1e-16)).ln()
+        for _ in 0..n
+    ], shape)?
+}
+pub fn Generator.gumbel(mut g: Generator, loc: f64, scale: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    let n = count(shape)?
+    from_vec([loc - scale * (-std.num.max(g.unit(), 1e-16).ln()).ln() for _ in 0..n], shape)?
+}
+pub fn Generator.pareto(mut g: Generator, a: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    if !(a > 0.0) { fail Error.BadArgument { name: "a" } }
+    let n = count(shape)?
+    from_vec([std.num.max(g.unit(), 1e-16).pow(-1.0 / a) - 1.0 for _ in 0..n], shape)?
+}
+pub fn Generator.weibull(mut g: Generator, a: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    if !(a > 0.0) { fail Error.BadArgument { name: "a" } }
+    let n = count(shape)?
+    from_vec([(-std.num.max(g.unit(), 1e-16).ln()).pow(1.0 / a) for _ in 0..n], shape)?
+}
+pub fn Generator.rayleigh(mut g: Generator, scale: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    g.weibull(2.0, shape)?.scale(scale * (2.0f64).sqrt())?
+}
+pub fn Generator.power(mut g: Generator, a: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    if !(a > 0.0) { fail Error.BadArgument { name: "a" } }
+    let n = count(shape)?
+    from_vec([g.unit().pow(1.0 / a) for _ in 0..n], shape)?
+}
+pub fn Generator.triangular(mut g: Generator, left: f64, mode: f64, right: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    if !(left <= mode && mode <= right && left < right) { fail Error.BadArgument { name: "mode" } }
+    let n = count(shape)?
+    let c = (mode - left) / (right - left)
+    let out: Vec<f64> = []
+    for _ in 0..n {
+        let u = g.unit()
+        out.push(if u < c { left + ((right - left) * (mode - left) * u).sqrt() } else { right - ((right - left) * (right - mode) * (1.0 - u)).sqrt() })
+    }
+    from_vec(move out, shape)?
+}
+pub fn Generator.binomial(mut g: Generator, n_trials: u64, p: f64, shape: [u64]) -> Array<i64> from {} fails { Error } {
+    if !(p >= 0.0 && p <= 1.0) { fail Error.BadArgument { name: "p" } }
+    let n = count(shape)?
+    let out: Vec<i64> = []
+    for _ in 0..n {
+        let hits: i64 = 0
+        for _t in 0..n_trials { if g.unit() < p { hits = hits + 1 } }
+        out.push(hits)
+    }
+    from_vec(move out, shape)?
+}
+pub fn Generator.poisson(mut g: Generator, lam: f64, shape: [u64]) -> Array<i64> from {} fails { Error } {
+    if !(lam >= 0.0) { fail Error.BadArgument { name: "lam" } }
+    let n = count(shape)?
+    let out: Vec<i64> = []
+    for _ in 0..n {
+        if lam < 30.0 {
+            let l = (-lam).exp()
+            let k: i64 = 0
+            let p: f64 = 1.0
+            loop {
+                k = k + 1
+                p = p * g.unit()
+                if p <= l { break }
+            }
+            out.push(k - 1)
+        } else {
+            let z = g.normal_one()
+            out.push(std.num.max((lam + lam.sqrt() * z).round_ties_even(), 0.0).to_i64())
+        }
+    }
+    from_vec(move out, shape)?
+}
+pub fn Generator.geometric(mut g: Generator, p: f64, shape: [u64]) -> Array<i64> from {} fails { Error } {
+    if !(p > 0.0 && p <= 1.0) { fail Error.BadArgument { name: "p" } }
+    let n = count(shape)?
+    from_vec([(std.num.max(g.unit(), 1e-16).ln() / (1.0 - p).ln()).ceil().to_i64() for _ in 0..n], shape)?
+}
+pub fn Generator.gamma(mut g: Generator, shape_a: f64, scale: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    if !(shape_a > 0.0 && scale > 0.0) { fail Error.BadArgument { name: "shape" } }
+    let n = count(shape)?
+    let out: Vec<f64> = []
+    for _ in 0..n { out.push(scale * gamma_draw(mut g, shape_a)) }
+    from_vec(move out, shape)?
+}
+priv fn gamma_draw(mut g: Generator, a: f64) -> f64 {
+    if a < 1.0 {
+        let u = std.num.max(g.unit(), 1e-16)
+        return gamma_draw(mut g, a + 1.0) * u.pow(1.0 / a)
+    }
+    let d = a - 1.0 / 3.0
+    let c = 1.0 / (9.0 * d).sqrt()
+    loop {
+        let x = g.normal_one()
+        let v = (1.0 + c * x).pow(3.0)
+        if v <= 0.0 { continue }
+        let u = g.unit()
+        if u < 1.0 - 0.0331 * x.pow(4.0) { return d * v }
+        if u.ln() < 0.5 * x * x + d * (1.0 - v + v.ln()) { return d * v }
+    }
+    0.0
+}
+pub fn Generator.standard_gamma(mut g: Generator, shape_a: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    g.gamma(shape_a, 1.0, shape)?
+}
+pub fn Generator.beta(mut g: Generator, a: f64, b: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    let n = count(shape)?
+    let out: Vec<f64> = []
+    for _ in 0..n {
+        let x = gamma_draw(mut g, a)
+        let y = gamma_draw(mut g, b)
+        out.push(if x + y == 0.0 { 0.0 } else { x / (x + y) })
+    }
+    from_vec(move out, shape)?
+}
+pub fn Generator.chisquare(mut g: Generator, df: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    g.gamma(df / 2.0, 2.0, shape)?
+}
+pub fn Generator.standard_cauchy(mut g: Generator, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    let n = count(shape)?
+    from_vec([(std.f64.PI * (g.unit() - 0.5)).tan() for _ in 0..n], shape)?
+}
+pub fn Generator.standard_t(mut g: Generator, df: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    let n = count(shape)?
+    let out: Vec<f64> = []
+    for _ in 0..n {
+        let z = g.normal_one()
+        let v = gamma_draw(mut g, df / 2.0) * 2.0
+        out.push(z / (v / df).sqrt())
+    }
+    from_vec(move out, shape)?
+}
+pub fn Generator.lognormal(mut g: Generator, mean: f64, sigma: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    g.normal(mean, sigma, shape)?.exp()?
+}
+pub fn Generator.noncentral_chisquare(mut g: Generator, df: f64, nonc: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    if !(df > 0.0 && nonc >= 0.0) { fail Error.BadArgument { name: "df" } }
+    let n = count(shape)?
+    let out: Vec<f64> = []
+    for _ in 0..n {
+        if df > 1.0 {
+            let z = g.normal_one() + nonc.sqrt()
+            out.push(z * z + gamma_draw(mut g, (df - 1.0) / 2.0) * 2.0)
+        } else {
+            let z = g.normal_one() + nonc.sqrt()
+            out.push(z * z)
+        }
+    }
+    from_vec(move out, shape)?
+}
+pub fn Generator.noncentral_f(mut g: Generator, d1: f64, d2: f64, nonc: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    if !(d1 > 0.0 && d2 > 0.0 && nonc >= 0.0) { fail Error.BadArgument { name: "d1" } }
+    let n = count(shape)?
+    let num = g.noncentral_chisquare(d1, nonc, shape)?
+    let out: Vec<f64> = []
+    for i in 0..n {
+        let den = gamma_draw(mut g, d2 / 2.0) * 2.0
+        out.push((num.data[i] / d1) / (den / d2))
+    }
+    from_vec(move out, shape)?
+}
+pub fn Generator.f(mut g: Generator, d1: f64, d2: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    let n = count(shape)?
+    let out: Vec<f64> = []
+    for _ in 0..n {
+        let x = gamma_draw(mut g, d1 / 2.0) * 2.0
+        let y = gamma_draw(mut g, d2 / 2.0) * 2.0
+        out.push((x / d1) / (y / d2))
+    }
+    from_vec(move out, shape)?
+}
+pub fn Generator.wald(mut g: Generator, mean: f64, scale: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    let n = count(shape)?
+    let out: Vec<f64> = []
+    for _ in 0..n {
+        let z = g.normal_one()
+        let y = z * z
+        let x = mean + mean * mean * y / (2.0 * scale) - mean / (2.0 * scale) * (4.0 * mean * scale * y + mean * mean * y * y).sqrt()
+        out.push(if g.unit() <= mean / (mean + x) { x } else { mean * mean / x })
+    }
+    from_vec(move out, shape)?
+}
+pub fn Generator.vonmises(mut g: Generator, mu: f64, kappa: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
+    let n = count(shape)?
+    if kappa < 1e-8 { return g.uniform(-std.f64.PI, std.f64.PI, shape)? }
+    let a = 1.0 + (1.0 + 4.0 * kappa * kappa).sqrt()
+    let b = (a - (2.0 * a).sqrt()) / (2.0 * kappa)
+    let r = (1.0 + b * b) / (2.0 * b)
+    let out: Vec<f64> = []
+    for _ in 0..n {
+        let f = loop {
+            let u1 = g.unit()
+            let z = (std.f64.PI * u1).cos()
+            let cand = (1.0 + r * z) / (r + z)
+            let u2 = g.unit()
+            if u2 < kappa * (r - cand) || u2 <= (kappa * (r - cand)).exp() * (1.0 - u2) { break cand }
+        }
+        let sign = if g.unit() < 0.5 { -1.0 } else { 1.0 }
+        out.push(mu + sign * f.acos())
+    }
+    from_vec(move out, shape)?
+}
+pub fn Generator.shuffle(mut g: Generator, move src: Array<f64>) -> Array<f64> from {} {
+    let a = Array { data: [x.own() for x in src.data], dims: src.dims.clone() }
+    let n = a.data.len()
+    if n <= 1 { return move a }
+    for i in 0..n - 1 {
+        let j = i + g.next_u32().to_u64() % (n - i)
+        let t = a.data[i]
+        a.data[i] = a.data[j]
+        a.data[j] = t
+    }
+    move a
+}
+pub fn Generator.permutation(mut g: Generator, n: u64) -> Array<i64> from {} fails { Error } {
+    let a = from_vec([i.to_i64() for i in 0..n], [n])?
+    let data = a.data.clone()
+    if n <= 1 { return from_vec(move data, [n])? }
+    for i in 0..n - 1 {
+        let j = i + g.next_u32().to_u64() % (n - i)
+        let t = data[i]
+        data[i] = data[j]
+        data[j] = t
+    }
+    from_vec(move data, [n])?
+}
+pub fn Generator.choice(mut g: Generator, a: Array<f64>, size: u64, replace: bool = true) -> Array<f64> from {} fails { Error } {
+    if a.data.is_empty() { fail Error.Empty }
+    if !replace && size > a.data.len() { fail Error.BadArgument { name: "size" } }
+    if replace {
+        return from_vec([a.data[g.next_u32().to_u64() % a.data.len()] for _ in 0..size], [size])?
+    }
+    let idx = g.permutation(a.data.len())?
+    from_vec([a.data[idx.data[i].to_u64()] for i in 0..size], [size])?
+}
+pub fn Generator.bytes(mut g: Generator, n: u64) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for _ in 0..n { out.push(g.next_u32().to_u8()) }
+    move out
+}
+pub fn Generator.multinomial(mut g: Generator, n: u64, pvals: [f64]) -> Array<i64> from {} fails { Error } {
+    let k = pvals.len()
+    if k == 0 { fail Error.Empty }
+    let out: Vec<i64> = Vec.filled(k, 0)
+    let cdf: Vec<f64> = []
+    let acc: f64 = 0.0
+    for p in pvals { acc = acc + p; cdf.push(acc) }
+    if acc <= 0.0 { fail Error.BadArgument { name: "pvals" } }
+    for _ in 0..n {
+        let u = g.unit() * acc
+        let at: u64 = 0
+        while at + 1 < k && u > cdf[at] { at = at + 1 }
+        out[at] = out[at] + 1
+    }
+    from_vec(move out, [k])?
+}
+pub fn Generator.dirichlet(mut g: Generator, alpha: [f64]) -> Array<f64> from {} fails { Error } {
+    let k = alpha.len()
+    let raw: Vec<f64> = []
+    let sum: f64 = 0.0
+    for a in alpha {
+        if !(a > 0.0) { fail Error.BadArgument { name: "alpha" } }
+        let x = gamma_draw(mut g, a)
+        raw.push(x)
+        sum = sum + x
+    }
+    from_vec([x / sum for x in raw], [k])?
+}
+pub fn Generator.multivariate_normal(mut g: Generator, mean: Array<f64>, cov: Array<f64>, size: u64) -> Array<f64> from {} fails { Error } {
+    if mean.dims.len() != 1 || cov.dims.len() != 2 || cov.dims[0] != cov.dims[1] || cov.dims[0] != mean.data.len() {
+        fail Error.ShapeMismatch { left: mean.dims.clone(), right: cov.dims.clone() }
+    }
+    let n = mean.data.len()
+    let l = cholesky(cov)?
+    let out: Vec<f64> = []
+    for _ in 0..size {
+        let z = [g.normal_one() for _i in 0..n]
+        for i in 0..n {
+            let acc = mean.data[i]
+            for j in 0..=i { acc = acc + l.data[i * n + j] * z[j] }
+            out.push(acc)
+        }
+    }
+    from_vec(move out, [size, n])?
+}
+pub fn Generator.hypergeometric(mut g: Generator, ngood: u64, nbad: u64, nsample: u64, shape: [u64]) -> Array<i64> from {} fails { Error } {
+    if nsample > ngood + nbad { fail Error.BadArgument { name: "nsample" } }
+    let n = count(shape)?
+    let out: Vec<i64> = []
+    for _ in 0..n {
+        let good = ngood
+        let left = ngood + nbad
+        let hits: i64 = 0
+        for _s in 0..nsample {
+            if g.unit() < good.to_f64() / left.to_f64() { hits = hits + 1; good = good - 1 }
+            left = left - 1
+        }
+        out.push(hits)
+    }
+    from_vec(move out, shape)?
+}
+pub fn Generator.zipf(mut g: Generator, a: f64, shape: [u64]) -> Array<i64> from {} fails { Error } {
+    if !(a > 1.0) { fail Error.BadArgument { name: "a" } }
+    let n = count(shape)?
+    let b = (2.0f64).pow(a - 1.0)
+    let out: Vec<i64> = []
+    for _ in 0..n {
+        let x = loop {
+            let u = std.num.max(g.unit(), 1e-16)
+            let v = g.unit()
+            let cand = u.pow(-1.0 / (a - 1.0))
+            let t = (1.0 + 1.0 / cand).pow(a - 1.0)
+            if v * cand * (t - 1.0) * b <= t * (b - 1.0) { break cand }
+        }
+        out.push(x.to_i64())
+    }
+    from_vec(move out, shape)?
+}
+pub fn Generator.logseries(mut g: Generator, p: f64, shape: [u64]) -> Array<i64> from {} fails { Error } {
+    if !(p > 0.0 && p < 1.0) { fail Error.BadArgument { name: "p" } }
+    let n = count(shape)?
+    let out: Vec<i64> = []
+    let denom = (1.0 - p).ln()
+    for _ in 0..n {
+        let u = g.unit()
+        let acc: f64 = 0.0
+        let k: i64 = 1
+        let pk = p
+        loop {
+            acc = acc - pk / (k.to_f64() * denom)
+            if u <= acc || k > 10_000 { break }
+            k = k + 1
+            pk = pk * p
+        }
+        out.push(k)
+    }
+    from_vec(move out, shape)?
+}
+pub fn Generator.negative_binomial(mut g: Generator, n_success: f64, p: f64, shape: [u64]) -> Array<i64> from {} fails { Error } {
+    if !(p > 0.0 && p <= 1.0 && n_success > 0.0) { fail Error.BadArgument { name: "p" } }
+    let lam = g.gamma(n_success, (1.0 - p) / p, shape)?
+    let out: Vec<i64> = []
+    for x in lam.data { out.push(g.poisson(x, [1])?.data[0]) }
+    from_vec(move out, shape)?
+}
+
+// Module-level draws use a process seed of 0 until the caller builds a generator.
+pub fn random(shape: [u64]) -> Array<f64> from {} fails { Error } {
+    let g = default_rng(0)
+    g.random(shape)?
+}
+pub fn rand(shape: [u64]) -> Array<f64> from {} fails { Error } { random(shape)? }
+pub fn randn(shape: [u64]) -> Array<f64> from {} fails { Error } {
+    let g = default_rng(0)
+    g.standard_normal(shape)?
+}
+pub fn randint(low: i64, high: i64, shape: [u64]) -> Array<i64> from {} fails { Error } {
+    let g = default_rng(0)
+    g.integers(low, high, shape)?
+}
+pub fn random_sample(shape: [u64]) -> Array<f64> from {} fails { Error } { random(shape)? }
+pub fn sample(shape: [u64]) -> Array<f64> from {} fails { Error } { random(shape)? }
+pub fn ranf(shape: [u64]) -> Array<f64> from {} fails { Error } { random(shape)? }
+pub fn random_integers(low: i64, high: i64, shape: [u64]) -> Array<i64> from {} fails { Error } {
+    let g = default_rng(0)
+    g.integers(low, high + 1, shape)?
+}
+pub fn get_state(g: Generator) -> (u64, u64) { (g.state, g.inc) }
+pub fn set_state(state: u64, inc: u64) -> Generator { Generator { state, inc } }
+pub fn get_bit_generator(g: Generator) -> Generator { g }
+pub fn set_bit_generator(g: Generator) -> Generator { g }

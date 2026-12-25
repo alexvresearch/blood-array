@@ -367,7 +367,7 @@ pub fn View.to_array<T: Elem + std.Copy>(v: View<T>) -> Array<T> from {} fails {
     let total = count(v.dims)?
     let out: Vec<T> = Vec.with_capacity<T>(total)
     let index: Vec<u64> = [0u64 for _ in 0..v.dims.len()]
-    let (len, step) = inner(v)
+    let (len, step) = inner_axis(v)
     while out.len() < total {
         let at = row_start(v, index)
         for j in 0..len { out.push(v.data[(at + j.to_i64() * step).to_u64()].own()) }

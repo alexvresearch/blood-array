@@ -36,7 +36,7 @@ priv fn row_start<T: Elem + std.Copy>(v: View<T>, index: [u64]) -> i64 {
 }
 
 /// Length and step of the innermost axis; a zero-dimensional view is one run of one element.
-priv fn inner<T: Elem + std.Copy>(v: View<T>) -> (u64, i64) {
+priv fn inner_axis<T: Elem + std.Copy>(v: View<T>) -> (u64, i64) {
     let n = v.dims.len()
     if n == 0 { (1, 1) } else { (v.dims[n - 1], v.strides[n - 1]) }
 }
@@ -54,7 +54,7 @@ pub fn View.map<T: Elem + std.Copy, U: Elem + std.Copy>(v: View<T>, f: T -> U fr
     let total = count(v.dims)?
     let out: Vec<U> = Vec.filled(total, Elem.zero<U>())
     let index: Vec<u64> = [0u64 for _ in 0..v.dims.len()]
-    let (len, step) = inner(v)
+    let (len, step) = inner_axis(v)
     let scratch: Vec<T> = []
     let done: u64 = 0
     while done < total {
@@ -77,8 +77,8 @@ pub fn View.zip<T: Elem + std.Copy, V: Elem + std.Copy, U: Elem + std.Copy>(a: V
     let total = count(shape)?
     let out: Vec<U> = Vec.filled(total, Elem.zero<U>())
     let index: Vec<u64> = [0u64 for _ in 0..shape.len()]
-    let (len, sx) = inner(x)
-    let (_, sy) = inner(y)
+    let (len, sx) = inner_axis(x)
+    let (_, sy) = inner_axis(y)
     let scratch_x: Vec<T> = []
     let scratch_y: Vec<V> = []
     let done: u64 = 0
@@ -104,7 +104,7 @@ pub fn View.fold_axis<T: Elem + std.Copy, U: Elem + std.Copy>(v: View<T>, axis: 
     if total == 0 || v.dims[k] == 0 { return Array { data: move out, dims: move rest } }
     let strides = row_major(rest)
     let index: Vec<u64> = [0u64 for _ in 0..n]
-    let (len, step) = inner(v)
+    let (len, step) = inner_axis(v)
     let scratch: Vec<T> = []
     loop {
         let base: i64 = 0
@@ -134,7 +134,7 @@ pub fn View.reduce_lanes<T: Elem + std.Copy, U: Elem + std.Copy>(v: View<T>, axi
     let total = count(rest)?
     let out: Vec<U> = Vec.with_capacity<U>(total)
     let index: Vec<u64> = [0u64 for _ in 0..p.dims.len()]
-    let (len, step) = inner(p)
+    let (len, step) = inner_axis(p)
     let scratch: Vec<T> = []
     while out.len() < total {
         let lane = if len == 0 { scratch.view_of() } else { run_at(p, row_start(p, index), len, step, mut scratch) }
@@ -152,7 +152,7 @@ pub fn View.map_lanes<T: Elem + std.Copy, U: Elem + std.Copy>(v: View<T>, axis: 
     let total = count(dims)?
     let out: Vec<U> = Vec.filled(total, Elem.zero<U>())
     let index: Vec<u64> = [0u64 for _ in 0..p.dims.len()]
-    let (from_len, step) = inner(p)
+    let (from_len, step) = inner_axis(p)
     let scratch: Vec<T> = []
     let done: u64 = 0
     while done < total {
@@ -233,8 +233,8 @@ priv fn combine<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>, op: Op) -> Arr
     let total = count(shape)?
     let out: Vec<T> = Vec.filled(total, Elem.zero<T>())
     let index: Vec<u64> = [0u64 for _ in 0..shape.len()]
-    let (len, sx) = inner(x)
-    let (_, sy) = inner(y)
+    let (len, sx) = inner_axis(x)
+    let (_, sy) = inner_axis(y)
     let scratch_x: Vec<T> = []
     let scratch_y: Vec<T> = []
     let done: u64 = 0
@@ -263,7 +263,7 @@ priv fn collapse<T: Elem + Num + std.Copy>(v: View<T>, axis: i64, init: T, op: O
     if total == 0 || v.dims[k] == 0 { return Array { data: move out, dims: move rest } }
     let strides = row_major(rest)
     let index: Vec<u64> = [0u64 for _ in 0..n]
-    let (len, step) = inner(v)
+    let (len, step) = inner_axis(v)
     let scratch: Vec<T> = []
     loop {
         let base: i64 = 0

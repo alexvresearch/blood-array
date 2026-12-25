@@ -1,0 +1,118 @@
+/// Einstein summation for two operands, covering the usual matrix and vector cases and a
+/// general index contraction written with letters.
+namespace arr
+
+priv fn letters(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if c != 32 && c != 44 { out.push(c) }
+    }
+    move out
+}
+
+/// Contracts `a` and `b` by an index string such as `ij,jk->ik` or `ij,ij->`.
+pub fn einsum(spec: str, a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } {
+    let arrow = spec.find("->") catch { NotFound { .. } => spec.len() }
+    let left = spec[0..arrow]
+    let comma = left.find(",") catch { NotFound { .. } => fail Error.BadArgument { name: "spec" } }
+    let ia = left[0..comma]
+    let ib = left[comma + 1..left.len()]
+    let out_spec = if arrow < spec.len() { spec[arrow + 2..spec.len()] } else { "" }
+    if ia.len() != a.dims.len() || ib.len() != b.dims.len() {
+        fail Error.ShapeMismatch { left: a.dims.clone(), right: b.dims.clone() }
+    }
+    // Fast paths that match common BLAS calls.
+    if spec == "ij,jk->ik" || (spec == "ij,jk" && out_spec == "") {
+        if a.dims.len() == 2 && b.dims.len() == 2 { return a.dot(b)? }
+    }
+    if spec == "i,i->" || spec == "i,i" {
+        if a.dims.len() == 1 && b.dims.len() == 1 {
+            if a.data.len() != b.data.len() { fail Error.ShapeMismatch { left: a.dims.clone(), right: b.dims.clone() } }
+            let acc: f64 = 0.0
+            for i in 0..a.data.len() { acc = acc + a.data[i] * b.data[i] }
+            return from_vec([acc], [])?
+        }
+    }
+    einsum_general(ia, ib, out_spec, a, b)?
+}
+
+priv fn einsum_general(ia: str, ib: str, oc: str, a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } {
+    // Collect unique labels.
+    let labels: Vec<u8> = []
+    let take = letters("$ia$ib$oc")
+    let _ = take
+    for i in 0..ia.len() { let c = ia.byte(i); if !labels.contains(c) { labels.push(c) } }
+    for i in 0..ib.len() { let c = ib.byte(i); if !labels.contains(c) { labels.push(c) } }
+    let size: Vec<u64> = []
+    for c in labels {
+        let n: u64 = 0
+        let found = false
+        for i in 0..ia.len() { if ia.byte(i) == c { n = a.dims[i]; found = true } }
+        for i in 0..ib.len() {
+            if ib.byte(i) == c {
+                if found && b.dims[i] != n { fail Error.ShapeMismatch { left: a.dims.clone(), right: b.dims.clone() } }
+                n = b.dims[i]
+                found = true
+            }
+        }
+        if !found { fail Error.BadArgument { name: "spec" } }
+        size.push(n)
+    }
+    let out_labels: Vec<u8> = if oc.is_empty() {
+        [c for c in labels if count_label(ia, c) + count_label(ib, c) == 1]
+    } else {
+        [oc.byte(i) for i in 0..oc.len()]
+    }
+    let out_dims: Vec<u64> = []
+    for c in out_labels { out_dims.push(size[label_at(labels, c)?]) }
+    let total_out = count(out_dims)?
+    let out: Vec<f64> = Vec.filled(total_out, 0.0)
+    let dims_all = size.clone()
+    let n_all = count(dims_all)?
+    let index: Vec<u64> = [0u64 for _ in 0..dims_all.len()]
+    for _flat in 0..n_all {
+        let ia_idx: Vec<u64> = []
+        for i in 0..ia.len() { ia_idx.push(index[label_at(labels, ia.byte(i))?]) }
+        let ib_idx: Vec<u64> = []
+        for i in 0..ib.len() { ib_idx.push(index[label_at(labels, ib.byte(i))?]) }
+        let va = a.get(ia_idx)?
+        let vb = b.get(ib_idx)?
+        if out_labels.is_empty() {
+            out[0] = out[0] + va * vb
+        } else {
+            let oidx: Vec<u64> = []
+            for c in out_labels { oidx.push(index[label_at(labels, c)?]) }
+            let at = locate(out_dims, row_major(out_dims), oidx)?
+            out[at.to_u64()] = out[at.to_u64()] + va * vb
+        }
+        if !advance(mut index, dims_all) { break }
+    }
+    from_vec(move out, out_dims)?
+}
+
+priv fn count_label(s: str, c: u8) -> u64 {
+    let n: u64 = 0
+    for i in 0..s.len() { if s.byte(i) == c { n = n + 1 } }
+    n
+}
+priv fn label_at(labels: [u8], c: u8) -> u64 fails { Error } {
+    for i in 0..labels.len() { if labels[i] == c { return i } }
+    fail Error.BadArgument { name: "spec" }
+}
+priv fn advance(mut index: [u64], dims: [u64]) -> bool {
+    if dims.is_empty() { return false }
+    let k = dims.len()
+    while k > 0 {
+        k = k - 1
+        index[k] = index[k] + 1
+        if index[k] < dims[k] { return true }
+        index[k] = 0
+    }
+    false
+}
+
+/// The contraction order used by `einsum` for two operands: the same two strings, in that order.
+pub fn einsum_path(spec: str, a: Array<f64>, b: Array<f64>) -> (str, Array<f64>) from {} fails { Error } {
+    (spec.clone(), einsum(spec, a, b)?)
+}

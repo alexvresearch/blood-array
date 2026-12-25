@@ -1,4 +1,4 @@
-/// What an array can hold: `f64`, `f32`, `i64` and `bool`.
+/// What an array can hold: floating types, integers, `bool` and complex numbers.
 namespace arr
 
 pub trait Elem {
@@ -31,6 +31,39 @@ pub trait Num {
 
 /// Floating-point element types: the ones that can be divided.
 pub trait Real { fn epsilon() -> Self }
+
+/// A complex number with 64-bit parts, matching NumPy `complex128`.
+@derive(Copy, std.Eq, std.Show)
+pub struct Complex { pub re: f64, pub im: f64 }
+
+pub fn Complex.zero() -> Complex { Complex { re: 0.0, im: 0.0 } }
+pub fn Complex.one() -> Complex { Complex { re: 1.0, im: 0.0 } }
+pub fn Complex.of(re: f64, im: f64) -> Complex { Complex { re, im } }
+pub fn Complex.abs(z: Complex) -> f64 { z.re.hypot(z.im) }
+pub fn Complex.arg(z: Complex) -> f64 { z.im.atan2(z.re) }
+pub fn Complex.conj(z: Complex) -> Complex { Complex { re: z.re, im: -z.im } }
+pub fn Complex.plus(a: Complex, b: Complex) -> Complex { Complex { re: a.re + b.re, im: a.im + b.im } }
+pub fn Complex.minus(a: Complex, b: Complex) -> Complex { Complex { re: a.re - b.re, im: a.im - b.im } }
+pub fn Complex.times(a: Complex, b: Complex) -> Complex {
+    Complex { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re }
+}
+pub fn Complex.over(a: Complex, b: Complex) -> Complex {
+    let d = b.re * b.re + b.im * b.im
+    if d == 0.0 { return Complex { re: a.re / b.re, im: a.im / b.im } }
+    Complex { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d }
+}
+pub fn Complex.exp(z: Complex) -> Complex {
+    let e = z.re.exp()
+    Complex { re: e * z.im.cos(), im: e * z.im.sin() }
+}
+pub fn Complex.log(z: Complex) -> Complex { Complex { re: z.abs().ln(), im: z.arg() } }
+pub fn Complex.sqrt(z: Complex) -> Complex {
+    if z.re == 0.0 && z.im == 0.0 { return Complex.zero() }
+    let r = z.abs()
+    let re = ((r + z.re) / 2.0).sqrt()
+    let im = ((r - z.re) / 2.0).sqrt().copysign(z.im)
+    Complex { re, im }
+}
 
 impl Elem for f64 {
     fn zero() -> f64 { 0.0 }
@@ -107,4 +140,172 @@ impl Elem for bool {
     @inline(always) fn own(a: bool) -> bool { a }
     @inline(always) fn to_float(a: bool) -> f64 { if a { 1.0 } else { 0.0 } }
     @inline(always) fn of_float(x: f64) -> bool { x != 0.0 }
+}
+
+impl Elem for Complex {
+    fn zero() -> Complex { Complex.zero() }
+    fn one() -> Complex { Complex.one() }
+    fn highest() -> Complex { Complex { re: std.f64.INFINITY, im: std.f64.INFINITY } }
+    fn lowest() -> Complex { Complex { re: -std.f64.INFINITY, im: -std.f64.INFINITY } }
+    fn before(a: Complex, b: Complex) -> bool {
+        if a.re != a.re || a.im != a.im { return false }
+        if b.re != b.re || b.im != b.im { return true }
+        if a.re < b.re { return true }
+        if a.re > b.re { return false }
+        a.im < b.im
+    }
+    fn same(a: Complex, b: Complex) -> bool { a.re == b.re && a.im == b.im }
+    fn is_nan(a: Complex) -> bool { a.re != a.re || a.im != a.im }
+    fn own(a: Complex) -> Complex { a }
+    fn to_float(a: Complex) -> f64 { a.re }
+    fn of_float(x: f64) -> Complex { Complex { re: x, im: 0.0 } }
+}
+impl Num for Complex {
+    fn plus(a: Complex, b: Complex) -> Complex { Complex.plus(a, b) }
+    fn minus(a: Complex, b: Complex) -> Complex { Complex.minus(a, b) }
+    fn times(a: Complex, b: Complex) -> Complex { Complex.times(a, b) }
+    fn larger(a: Complex, b: Complex) -> Complex { if Complex.before(b, a) { a } else { b } }
+    fn smaller(a: Complex, b: Complex) -> Complex { if Complex.before(a, b) { a } else { b } }
+    fn over(a: Complex, b: Complex) -> Complex { Complex.over(a, b) }
+}
+
+impl Elem for i32 {
+    fn zero() -> i32 { 0 }
+    fn one() -> i32 { 1 }
+    fn highest() -> i32 { i32.MAX }
+    fn lowest() -> i32 { i32.MIN }
+    fn before(a: i32, b: i32) -> bool { a < b }
+    fn same(a: i32, b: i32) -> bool { a == b }
+    fn is_nan(a: i32) -> bool { false }
+    fn own(a: i32) -> i32 { a }
+    fn to_float(a: i32) -> f64 { a.to_f64() }
+    fn of_float(x: f64) -> i32 { x.to_i32() }
+}
+impl Num for i32 {
+    @overflow(wrap) fn plus(a: i32, b: i32) -> i32 { a + b }
+    @overflow(wrap) fn minus(a: i32, b: i32) -> i32 { a - b }
+    @overflow(wrap) fn times(a: i32, b: i32) -> i32 { a * b }
+    fn larger(a: i32, b: i32) -> i32 { if a > b { a } else { b } }
+    fn smaller(a: i32, b: i32) -> i32 { if a < b { a } else { b } }
+    fn over(a: i32, b: i32) -> i32 { 0 }
+}
+impl Elem for i16 {
+    fn zero() -> i16 { 0 }
+    fn one() -> i16 { 1 }
+    fn highest() -> i16 { i16.MAX }
+    fn lowest() -> i16 { i16.MIN }
+    fn before(a: i16, b: i16) -> bool { a < b }
+    fn same(a: i16, b: i16) -> bool { a == b }
+    fn is_nan(a: i16) -> bool { false }
+    fn own(a: i16) -> i16 { a }
+    fn to_float(a: i16) -> f64 { a.to_f64() }
+    fn of_float(x: f64) -> i16 { x.to_i16() }
+}
+impl Num for i16 {
+    @overflow(wrap) fn plus(a: i16, b: i16) -> i16 { a + b }
+    @overflow(wrap) fn minus(a: i16, b: i16) -> i16 { a - b }
+    @overflow(wrap) fn times(a: i16, b: i16) -> i16 { a * b }
+    fn larger(a: i16, b: i16) -> i16 { if a > b { a } else { b } }
+    fn smaller(a: i16, b: i16) -> i16 { if a < b { a } else { b } }
+    fn over(a: i16, b: i16) -> i16 { 0 }
+}
+impl Elem for i8 {
+    fn zero() -> i8 { 0 }
+    fn one() -> i8 { 1 }
+    fn highest() -> i8 { i8.MAX }
+    fn lowest() -> i8 { i8.MIN }
+    fn before(a: i8, b: i8) -> bool { a < b }
+    fn same(a: i8, b: i8) -> bool { a == b }
+    fn is_nan(a: i8) -> bool { false }
+    fn own(a: i8) -> i8 { a }
+    fn to_float(a: i8) -> f64 { a.to_f64() }
+    fn of_float(x: f64) -> i8 { x.to_i8() }
+}
+impl Num for i8 {
+    @overflow(wrap) fn plus(a: i8, b: i8) -> i8 { a + b }
+    @overflow(wrap) fn minus(a: i8, b: i8) -> i8 { a - b }
+    @overflow(wrap) fn times(a: i8, b: i8) -> i8 { a * b }
+    fn larger(a: i8, b: i8) -> i8 { if a > b { a } else { b } }
+    fn smaller(a: i8, b: i8) -> i8 { if a < b { a } else { b } }
+    fn over(a: i8, b: i8) -> i8 { 0 }
+}
+impl Elem for u64 {
+    fn zero() -> u64 { 0 }
+    fn one() -> u64 { 1 }
+    fn highest() -> u64 { u64.MAX }
+    fn lowest() -> u64 { 0 }
+    fn before(a: u64, b: u64) -> bool { a < b }
+    fn same(a: u64, b: u64) -> bool { a == b }
+    fn is_nan(a: u64) -> bool { false }
+    fn own(a: u64) -> u64 { a }
+    fn to_float(a: u64) -> f64 { a.to_f64() }
+    fn of_float(x: f64) -> u64 { if x < 0.0 { 0 } else { x.to_u64() } }
+}
+impl Num for u64 {
+    @overflow(wrap) fn plus(a: u64, b: u64) -> u64 { a + b }
+    @overflow(wrap) fn minus(a: u64, b: u64) -> u64 { a - b }
+    @overflow(wrap) fn times(a: u64, b: u64) -> u64 { a * b }
+    fn larger(a: u64, b: u64) -> u64 { if a > b { a } else { b } }
+    fn smaller(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
+    fn over(a: u64, b: u64) -> u64 { 0 }
+}
+impl Elem for u32 {
+    fn zero() -> u32 { 0 }
+    fn one() -> u32 { 1 }
+    fn highest() -> u32 { u32.MAX }
+    fn lowest() -> u32 { 0 }
+    fn before(a: u32, b: u32) -> bool { a < b }
+    fn same(a: u32, b: u32) -> bool { a == b }
+    fn is_nan(a: u32) -> bool { false }
+    fn own(a: u32) -> u32 { a }
+    fn to_float(a: u32) -> f64 { a.to_f64() }
+    fn of_float(x: f64) -> u32 { if x < 0.0 { 0 } else { x.to_u32() } }
+}
+impl Num for u32 {
+    @overflow(wrap) fn plus(a: u32, b: u32) -> u32 { a + b }
+    @overflow(wrap) fn minus(a: u32, b: u32) -> u32 { a - b }
+    @overflow(wrap) fn times(a: u32, b: u32) -> u32 { a * b }
+    fn larger(a: u32, b: u32) -> u32 { if a > b { a } else { b } }
+    fn smaller(a: u32, b: u32) -> u32 { if a < b { a } else { b } }
+    fn over(a: u32, b: u32) -> u32 { 0 }
+}
+impl Elem for u16 {
+    fn zero() -> u16 { 0 }
+    fn one() -> u16 { 1 }
+    fn highest() -> u16 { u16.MAX }
+    fn lowest() -> u16 { 0 }
+    fn before(a: u16, b: u16) -> bool { a < b }
+    fn same(a: u16, b: u16) -> bool { a == b }
+    fn is_nan(a: u16) -> bool { false }
+    fn own(a: u16) -> u16 { a }
+    fn to_float(a: u16) -> f64 { a.to_f64() }
+    fn of_float(x: f64) -> u16 { if x < 0.0 { 0 } else { x.to_u16() } }
+}
+impl Num for u16 {
+    @overflow(wrap) fn plus(a: u16, b: u16) -> u16 { a + b }
+    @overflow(wrap) fn minus(a: u16, b: u16) -> u16 { a - b }
+    @overflow(wrap) fn times(a: u16, b: u16) -> u16 { a * b }
+    fn larger(a: u16, b: u16) -> u16 { if a > b { a } else { b } }
+    fn smaller(a: u16, b: u16) -> u16 { if a < b { a } else { b } }
+    fn over(a: u16, b: u16) -> u16 { 0 }
+}
+impl Elem for u8 {
+    fn zero() -> u8 { 0 }
+    fn one() -> u8 { 1 }
+    fn highest() -> u8 { u8.MAX }
+    fn lowest() -> u8 { 0 }
+    fn before(a: u8, b: u8) -> bool { a < b }
+    fn same(a: u8, b: u8) -> bool { a == b }
+    fn is_nan(a: u8) -> bool { false }
+    fn own(a: u8) -> u8 { a }
+    fn to_float(a: u8) -> f64 { a.to_f64() }
+    fn of_float(x: f64) -> u8 { if x < 0.0 { 0 } else { x.to_u8() } }
+}
+impl Num for u8 {
+    @overflow(wrap) fn plus(a: u8, b: u8) -> u8 { a + b }
+    @overflow(wrap) fn minus(a: u8, b: u8) -> u8 { a - b }
+    @overflow(wrap) fn times(a: u8, b: u8) -> u8 { a * b }
+    fn larger(a: u8, b: u8) -> u8 { if a > b { a } else { b } }
+    fn smaller(a: u8, b: u8) -> u8 { if a < b { a } else { b } }
+    fn over(a: u8, b: u8) -> u8 { 0 }
 }

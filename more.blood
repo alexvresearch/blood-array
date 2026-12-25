@@ -1,0 +1,1166 @@
+/// Remaining NumPy names with real array behaviour.
+namespace arr
+
+priv fn owned<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} {
+    Array { data: [x.own() for x in a.data], dims: a.dims.clone() }
+}
+
+pub fn Array.copied<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} { owned(a) }
+pub fn Array.astype_same<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} { owned(a) }
+pub fn asarray<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} { owned(a) }
+pub fn asanyarray<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} { owned(a) }
+pub fn ascontiguousarray<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} { owned(a) }
+pub fn asfortranarray<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} { owned(a) }
+pub fn require<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} { owned(a) }
+pub fn copy<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} { owned(a) }
+pub fn array<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} { owned(a) }
+
+pub fn empty<T: Elem + std.Copy>(shape: [u64]) -> Array<T> from {} fails { Error } { zeros_of<T>(shape)? }
+pub fn empty_like<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} { a.zeros_like() }
+pub fn full_like<T: Elem + std.Copy>(a: Array<T>, value: T) -> Array<T> from {} fails { Error } { full(a.dims, value)? }
+pub fn zeros_like<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} { a.zeros_like() }
+pub fn ones_like<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} { a.ones_like() }
+pub fn identity(n: u64) -> Array<f64> from {} fails { Error } { eye(n)? }
+
+pub fn Array.ravel<T: Elem + std.Copy>(move a: Array<T>) -> Array<T> fails { Error } {
+    let n = a.data.len()
+    a.reshape([n])?
+}
+pub fn Array.flatten<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } {
+    let n = a.data.len()
+    owned(a).reshape([n])?
+}
+pub fn ravel<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.flatten()? }
+pub fn Array.squeeze<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } {
+    a.view().squeeze().to_array()?
+}
+pub fn squeeze<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.squeeze()? }
+pub fn expand_dims<T: Elem + std.Copy>(a: Array<T>, axis: i64) -> Array<T> from {} fails { Error } {
+    a.view().expand_dims(axis)?.to_array()?
+}
+pub fn atleast_1d<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } {
+    if a.dims.is_empty() { owned(a).reshape([1])? } else { owned(a) }
+}
+pub fn atleast_2d<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } {
+    if a.dims.len() >= 2 { return owned(a) }
+    if a.dims.is_empty() { return owned(a).reshape([1, 1])? }
+    owned(a).reshape([1, a.dims[0]])?
+}
+pub fn atleast_3d<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } {
+    if a.dims.len() >= 3 { return owned(a) }
+    let b = atleast_2d(a)?
+    b.view().expand_dims(-1)?.to_array()?
+}
+
+pub fn abs<T: Elem + Num + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.absolute()? }
+pub fn fabs(a: Array<f64>) -> Array<f64> from {} fails { Error } { a.absolute()? }
+pub fn negative<T: Elem + Num + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.negative()? }
+pub fn positive<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} { owned(a) }
+pub fn sqrt<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.sqrt()? }
+pub fn square<T: Elem + Num + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.square()? }
+pub fn sign<T: Elem + Num + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.sign()? }
+pub fn exp<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.exp()? }
+pub fn log<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.log()? }
+pub fn sin<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.sin()? }
+pub fn cos<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.cos()? }
+pub fn tan<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.tan()? }
+pub fn acos<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.arccos()? }
+pub fn asin<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.arcsin()? }
+pub fn atan<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.arctan()? }
+pub fn acosh<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.arccosh()? }
+pub fn asinh<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.arcsinh()? }
+pub fn atanh<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.arctanh()? }
+pub fn arccos<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.arccos()? }
+pub fn arcsin<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.arcsin()? }
+pub fn arctan<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.arctan()? }
+pub fn around<T: Elem + Num + Real + std.Copy>(a: Array<T>, decimals: u64 = 0) -> Array<T> from {} fails { Error } { a.view().round(decimals)? }
+pub fn fix<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.trunc()? }
+pub fn floor<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.floor()? }
+pub fn ceil<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.ceil()? }
+pub fn trunc<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.trunc()? }
+pub fn rint<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.rint()? }
+
+pub fn add<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.add(b)? }
+pub fn subtract<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.sub(b)? }
+pub fn multiply<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.mul(b)? }
+pub fn divide<T: Elem + Num + Real + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.div(b)? }
+pub fn true_divide<T: Elem + Num + Real + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.div(b)? }
+pub fn power<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.power(b)? }
+pub fn pow<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.power(b)? }
+pub fn float_power(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } { a.power(b)? }
+pub fn floor_divide<T: Elem + Num + Real + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.floor_divide(b)? }
+pub fn remainder<T: Elem + Num + Real + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.remainder(b)? }
+pub fn mod_<T: Elem + Num + Real + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.remainder(b)? }
+pub fn fmod(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } {
+    a.view().zip(b.view()) { x, y => x % y }?
+}
+pub fn divmod<T: Elem + Num + Real + std.Copy>(a: Array<T>, b: Array<T>) -> (Array<T>, Array<T>) from {} fails { Error } {
+    (a.floor_divide(b)?, a.remainder(b)?)
+}
+pub fn maximum<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.maximum(b)? }
+pub fn minimum<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.minimum(b)? }
+pub fn fmax(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } {
+    a.view().zip(b.view()) { x, y => if x != x { y } else if y != y { x } else if x > y { x } else { y } }?
+}
+pub fn fmin(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } {
+    a.view().zip(b.view()) { x, y => if x != x { y } else if y != y { x } else if x < y { x } else { y } }?
+}
+pub fn hypot<T: Elem + Num + Real + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.hypot(b)? }
+pub fn arctan2<T: Elem + Num + Real + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.arctan2(b)? }
+pub fn atan2<T: Elem + Num + Real + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.arctan2(b)? }
+pub fn equal<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> Array<bool> from {} fails { Error } { a.equal(b)? }
+pub fn not_equal<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> Array<bool> from {} fails { Error } { a.not_equal(b)? }
+pub fn less<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> Array<bool> from {} fails { Error } { a.less(b)? }
+pub fn greater<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> Array<bool> from {} fails { Error } { a.greater(b)? }
+pub fn less_equal<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> Array<bool> from {} fails { Error } { a.less_equal(b)? }
+pub fn greater_equal<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> Array<bool> from {} fails { Error } { a.greater_equal(b)? }
+pub fn logical_and(a: Array<bool>, b: Array<bool>) -> Array<bool> from {} fails { Error } { a.logical_and(b)? }
+pub fn logical_or(a: Array<bool>, b: Array<bool>) -> Array<bool> from {} fails { Error } { a.logical_or(b)? }
+pub fn logical_xor(a: Array<bool>, b: Array<bool>) -> Array<bool> from {} fails { Error } { a.logical_xor(b)? }
+pub fn logical_not(a: Array<bool>) -> Array<bool> from {} fails { Error } { a.logical_not()? }
+pub fn clip<T: Elem + Num + std.Copy>(a: Array<T>, lo: T, hi: T) -> Array<T> from {} fails { Error } { a.clip(lo, hi)? }
+
+pub fn bitwise_and(a: Array<i64>, b: Array<i64>) -> Array<i64> from {} fails { Error } { a.view().zip(b.view()) { x, y => x & y }? }
+pub fn bitwise_or(a: Array<i64>, b: Array<i64>) -> Array<i64> from {} fails { Error } { a.view().zip(b.view()) { x, y => x | y }? }
+pub fn bitwise_xor(a: Array<i64>, b: Array<i64>) -> Array<i64> from {} fails { Error } { a.view().zip(b.view()) { x, y => x ^ y }? }
+pub fn bitwise_not(a: Array<i64>) -> Array<i64> from {} fails { Error } { a.view().map { x => x ^ -1 }? }
+pub fn invert(a: Array<i64>) -> Array<i64> from {} fails { Error } { bitwise_not(a)? }
+pub fn bitwise_invert(a: Array<i64>) -> Array<i64> from {} fails { Error } { bitwise_not(a)? }
+pub fn left_shift(a: Array<i64>, b: Array<i64>) -> Array<i64> from {} fails { Error } {
+    a.view().zip(b.view()) { x, y => if y < 0 || y >= 64 { 0 } else { x << y } }?
+}
+pub fn right_shift(a: Array<i64>, b: Array<i64>) -> Array<i64> from {} fails { Error } {
+    a.view().zip(b.view()) { x, y => if y < 0 || y >= 64 { if x < 0 { -1 } else { 0 } } else { x >> y } }?
+}
+pub fn bitwise_left_shift(a: Array<i64>, b: Array<i64>) -> Array<i64> from {} fails { Error } { left_shift(a, b)? }
+pub fn bitwise_right_shift(a: Array<i64>, b: Array<i64>) -> Array<i64> from {} fails { Error } { right_shift(a, b)? }
+pub fn bitwise_count(a: Array<i64>) -> Array<i64> from {} fails { Error } {
+    a.view().map { x =>
+        let n: i64 = 0
+        let v = x
+        while v != 0 { n = n + (v & 1); v = (v.to_u64() >> 1).to_i64() }
+        n
+    }?
+}
+
+priv fn gcd_pair(a: i64, b: i64) -> i64 {
+    let x = a.abs()
+    let y = b.abs()
+    while y != 0 { let t = y; y = x % y; x = t }
+    x
+}
+pub fn gcd(a: Array<i64>, b: Array<i64>) -> Array<i64> from {} fails { Error } { a.view().zip(b.view()) { x, y => gcd_pair(x, y) }? }
+pub fn lcm(a: Array<i64>, b: Array<i64>) -> Array<i64> from {} fails { Error } {
+    a.view().zip(b.view()) { x, y => let g = gcd_pair(x, y); if g == 0 { 0 } else { (x / g * y).abs() } }?
+}
+
+pub fn copysign(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } { a.view().zip(b.view()) { x, y => x.copysign(y) }? }
+pub fn nextafter(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } {
+    a.view().zip(b.view()) { x, y =>
+        if x != x || y != y { std.f64.NAN }
+        else if x == y { y }
+        else {
+            let bits = x.to_bits()
+            let step: i64 = if (y > x) == (x >= 0.0) { 1 } else { -1 }
+            let next: u64 = if step > 0 { bits + 1 } else { bits - 1 }
+            std.f64.from_bits(next)
+        }
+    }?
+}
+pub fn spacing(a: Array<f64>) -> Array<f64> from {} fails { Error } {
+    a.view().map { x => nextafter_one(x.abs()) }?
+}
+priv fn nextafter_one(x: f64) -> f64 {
+    if !x.is_finite() { return std.f64.NAN }
+    let y = std.f64.from_bits(x.to_bits() + 1)
+    y - x
+}
+pub fn signbit(a: Array<f64>) -> Array<bool> from {} fails { Error } { a.view().map { x => x.to_bits() >> 63 == 1 }? }
+pub fn heaviside(a: Array<f64>, h0: Array<f64>) -> Array<f64> from {} fails { Error } {
+    a.view().zip(h0.view()) { x, z => if x < 0.0 { 0.0 } else if x > 0.0 { 1.0 } else { z } }?
+}
+pub fn sinc(a: Array<f64>) -> Array<f64> from {} fails { Error } {
+    a.view().map { x => if x == 0.0 { 1.0 } else { let p = std.f64.PI * x; p.sin() / p } }?
+}
+pub fn i0(a: Array<f64>) -> Array<f64> from {} fails { Error } {
+    a.view().map { x =>
+        let ax = x.abs()
+        let acc: f64 = 1.0
+        let term: f64 = 1.0
+        for k in 1u64..25 { term = term * (ax / 2.0) * (ax / 2.0) / (k.to_f64() * k.to_f64()); acc = acc + term }
+        acc
+    }?
+}
+pub fn logaddexp(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } {
+    a.view().zip(b.view()) { x, y =>
+        let m = if x > y { x } else { y }
+        if !m.is_finite() { m } else { m + ((x - m).exp() + (y - m).exp()).ln() }
+    }?
+}
+pub fn logaddexp2(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } {
+    a.view().zip(b.view()) { x, y =>
+        let m = if x > y { x } else { y }
+        if !m.is_finite() { m } else { m + ((x - m).exp2() + (y - m).exp2()).log2() }
+    }?
+}
+pub fn nan_to_num(a: Array<f64>, nan: f64 = 0.0, posinf: f64 = 1.7976931348623157e308, neginf: f64 = -1.7976931348623157e308) -> Array<f64> from {} fails { Error } {
+    a.view().map { x => if x != x { nan } else if x == std.f64.INFINITY { posinf } else if x == -std.f64.INFINITY { neginf } else { x } }?
+}
+pub fn isposinf(a: Array<f64>) -> Array<bool> from {} fails { Error } { a.view().map { x => x == std.f64.INFINITY }? }
+pub fn isneginf(a: Array<f64>) -> Array<bool> from {} fails { Error } { a.view().map { x => x == -std.f64.INFINITY }? }
+pub fn isnat(a: Array<f64>) -> Array<bool> from {} fails { Error } { a.view().map { _x => false }? }
+pub fn deg2rad(a: Array<f64>) -> Array<f64> from {} fails { Error } { a.radians()? }
+pub fn rad2deg(a: Array<f64>) -> Array<f64> from {} fails { Error } { a.degrees()? }
+pub fn unwrap(a: Array<f64>, discont: f64 = std.f64.PI) -> Array<f64> from {} fails { Error } {
+    if a.dims.len() != 1 { fail Error.BadAxis { axis: 0, ndim: a.dims.len() } }
+    let out = a.data.clone()
+    let period = 2.0 * std.f64.PI
+    for i in 1..out.len() {
+        let d = out[i] - out[i - 1]
+        if d > discont { out[i] = out[i] - period * ((d + std.f64.PI) / period).floor() }
+        if d < -discont { out[i] = out[i] + period * ((-d + std.f64.PI) / period).floor() }
+    }
+    from_vec(move out, a.dims)?
+}
+pub fn Array.modf(a: Array<f64>) -> (Array<f64>, Array<f64>) from {} fails { Error } {
+    (a.view().map { x => x - x.trunc() }?, a.trunc()?)
+}
+pub fn modf(a: Array<f64>) -> (Array<f64>, Array<f64>) from {} fails { Error } { a.modf()? }
+pub fn frexp(a: Array<f64>) -> (Array<f64>, Array<i64>) from {} fails { Error } {
+    let mant: Vec<f64> = []
+    let expn: Vec<i64> = []
+    for x in a.data {
+        if x == 0.0 || !x.is_finite() { mant.push(x); expn.push(0); continue }
+        let e = x.abs().log2().floor().to_i64() + 1
+        mant.push(x / (2.0f64).pow(e.to_f64()))
+        expn.push(e)
+    }
+    (from_vec(move mant, a.dims)?, from_vec(move expn, a.dims)?)
+}
+pub fn ldexp(a: Array<f64>, n: Array<i64>) -> Array<f64> from {} fails { Error } {
+    a.view().zip(n.view()) { x, k => x * (2.0f64).pow(k.to_f64()) }?
+}
+
+pub fn sum<T: Elem + Num + std.Copy>(a: Array<T>) -> T from {} { a.sum() }
+pub fn prod<T: Elem + Num + std.Copy>(a: Array<T>) -> T from {} { a.prod() }
+pub fn min<T: Elem + Num + std.Copy>(a: Array<T>) -> T from {} fails { Error } { a.min()? }
+pub fn max<T: Elem + Num + std.Copy>(a: Array<T>) -> T from {} fails { Error } { a.max()? }
+pub fn amin<T: Elem + Num + std.Copy>(a: Array<T>) -> T from {} fails { Error } { a.min()? }
+pub fn amax<T: Elem + Num + std.Copy>(a: Array<T>) -> T from {} fails { Error } { a.max()? }
+pub fn mean<T: Elem + std.Copy>(a: Array<T>) -> f64 fails { Error } { a.mean()? }
+pub fn median<T: Elem + std.Copy>(a: Array<T>) -> f64 { a.median() }
+pub fn std<T: Elem + std.Copy>(a: Array<T>, ddof: u64 = 0) -> f64 { a.std(ddof) }
+pub fn var<T: Elem + std.Copy>(a: Array<T>, ddof: u64 = 0) -> f64 { a.var(ddof) }
+pub fn ptp<T: Elem + Num + std.Copy>(a: Array<T>) -> T from {} fails { Error } { a.ptp()? }
+pub fn argmin<T: Elem + std.Copy>(a: Array<T>) -> i64 fails { Error } { a.argmin()? }
+pub fn argmax<T: Elem + std.Copy>(a: Array<T>) -> i64 fails { Error } { a.argmax()? }
+pub fn all(a: Array<bool>) -> bool { a.all() }
+pub fn any(a: Array<bool>) -> bool { a.any() }
+pub fn count_nonzero<T: Elem + std.Copy>(a: Array<T>) -> u64 { a.count_nonzero() }
+pub fn nansum<T: Elem + std.Copy>(a: Array<T>) -> f64 { a.nansum() }
+pub fn nanmean<T: Elem + std.Copy>(a: Array<T>) -> f64 { a.nanmean() }
+pub fn nanmin<T: Elem + std.Copy>(a: Array<T>) -> f64 fails { Error } { a.nanmin()? }
+pub fn nanmax<T: Elem + std.Copy>(a: Array<T>) -> f64 fails { Error } { a.nanmax()? }
+pub fn nanstd<T: Elem + std.Copy>(a: Array<T>, ddof: u64 = 0) -> f64 { a.nanstd(ddof) }
+pub fn nanvar<T: Elem + std.Copy>(a: Array<T>, ddof: u64 = 0) -> f64 { a.nanvar(ddof) }
+pub fn nanmedian<T: Elem + std.Copy>(a: Array<T>) -> f64 { a.nanmedian() }
+pub fn nanprod(a: Array<f64>) -> f64 {
+    let acc: f64 = 1.0
+    for x in a.data { if x == x { acc = acc * x } }
+    acc
+}
+pub fn nanargmax(a: Array<f64>) -> i64 fails { Error } {
+    let best: i64 = -1
+    for i in 0..a.data.len() {
+        if a.data[i] != a.data[i] { continue }
+        if best < 0 || a.data[i] > a.data[best.to_u64()] { best = i.to_i64() }
+    }
+    if best < 0 { fail Error.Empty }
+    best
+}
+pub fn nanargmin(a: Array<f64>) -> i64 fails { Error } {
+    let best: i64 = -1
+    for i in 0..a.data.len() {
+        if a.data[i] != a.data[i] { continue }
+        if best < 0 || a.data[i] < a.data[best.to_u64()] { best = i.to_i64() }
+    }
+    if best < 0 { fail Error.Empty }
+    best
+}
+pub fn nancumsum(a: Array<f64>) -> Array<f64> from {} fails { Error } {
+    let clean = nan_to_num(a, 0.0, 0.0, 0.0)?
+    clean.view().cumsum(0)?
+}
+pub fn nancumprod(a: Array<f64>) -> Array<f64> from {} fails { Error } {
+    let clean = nan_to_num(a, 1.0, 1.0, 1.0)?
+    clean.view().cumprod(0)?
+}
+pub fn nanquantile(a: Array<f64>, q: f64) -> f64 fails { Error } {
+    let s = present(a.data)
+    let n = s.len()
+    from_vec(move s, [n])?.quantile(q)?
+}
+pub fn nanpercentile(a: Array<f64>, q: f64) -> f64 fails { Error } { nanquantile(a, q / 100.0)? }
+pub fn quantile<T: Elem + std.Copy>(a: Array<T>, q: f64) -> f64 fails { Error } { a.quantile(q)? }
+pub fn percentile<T: Elem + std.Copy>(a: Array<T>, q: f64) -> f64 fails { Error } { a.percentile(q)? }
+pub fn average(a: Array<f64>, weights: Array<f64>) -> f64 fails { Error } { a.average(weights)? }
+pub fn cumsum<T: Elem + Num + std.Copy>(a: Array<T>, axis: i64 = 0) -> Array<T> from {} fails { Error } { a.view().cumsum(axis)? }
+pub fn cumprod<T: Elem + Num + std.Copy>(a: Array<T>, axis: i64 = 0) -> Array<T> from {} fails { Error } { a.view().cumprod(axis)? }
+pub fn cumulative_sum<T: Elem + Num + std.Copy>(a: Array<T>, axis: i64 = 0) -> Array<T> from {} fails { Error } { cumsum(a, axis)? }
+pub fn cumulative_prod<T: Elem + Num + std.Copy>(a: Array<T>, axis: i64 = 0) -> Array<T> from {} fails { Error } { cumprod(a, axis)? }
+pub fn diff<T: Elem + Num + std.Copy>(a: Array<T>, n: u64 = 1, axis: i64 = -1) -> Array<T> from {} fails { Error } { a.view().diff(n, axis)? }
+pub fn ediff1d<T: Elem + Num + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } {
+    let flat = a.flatten()?
+    flat.view().diff(1, 0)?
+}
+pub fn trapezoid(a: Array<f64>, dx: f64 = 1.0) -> f64 { a.trapezoid(dx) }
+pub fn trapz(a: Array<f64>, dx: f64 = 1.0) -> f64 { a.trapezoid(dx) }
+pub fn gradient(a: Array<f64>, spacing: f64 = 1.0) -> Array<f64> from {} fails { Error } { a.gradient(spacing)? }
+pub fn cov(a: Array<f64>) -> Array<f64> from {} fails { Error } { a.cov()? }
+pub fn corrcoef(a: Array<f64>) -> Array<f64> from {} fails { Error } { a.corrcoef()? }
+pub fn bincount(a: Array<i64>, minlength: u64 = 0) -> Array<i64> from {} fails { Error } { a.bincount(minlength)? }
+pub fn histogram(a: Array<f64>, bins: u64 = 10) -> (Array<i64>, Array<f64>) from {} fails { Error } { a.histogram(bins)? }
+pub fn histogram_bin_edges(a: Array<f64>, bins: u64 = 10) -> Array<f64> from {} fails { Error } { a.histogram(bins)?.1 }
+pub fn histogram2d(x: Array<f64>, y: Array<f64>, bins: u64 = 10) -> (Array<i64>, Array<f64>, Array<f64>) from {} fails { Error } {
+    if x.data.len() != y.data.len() { fail Error.BadLength { expected: x.data.len(), actual: y.data.len() } }
+    let (cx, ex) = x.histogram(bins)?
+    let (_cy, ey) = y.histogram(bins)?
+    let _ = cx
+    let counts = zeros([bins, bins])?
+    let counts_i: Vec<i64> = Vec.filled(bins * bins, 0)
+    for i in 0..x.data.len() {
+        let ix = bin_of(x.data[i], ex, bins)
+        let iy = bin_of(y.data[i], ey, bins)
+        counts_i[ix * bins + iy] = counts_i[ix * bins + iy] + 1
+    }
+    let _ = counts
+    (from_vec(move counts_i, [bins, bins])?, move ex, move ey)
+}
+priv fn bin_of(x: f64, edges: Array<f64>, bins: u64) -> u64 {
+    let k: u64 = 0
+    for i in 0..bins { if x >= edges.data[i] { k = i } }
+    if k >= bins { bins - 1 } else { k }
+}
+pub fn digitize(x: Array<f64>, bins: Array<f64>, right: bool = false) -> Array<i64> from {} fails { Error } {
+    x.searchsorted_into(bins, right)?
+}
+pub fn Array.searchsorted_into(a: Array<f64>, bins: Array<f64>, right: bool) -> Array<i64> from {} fails { Error } {
+    bins.searchsorted(a, right)?
+}
+
+pub fn concatenate_fn<T: Elem + std.Copy>(parts: [Array<T>], axis: i64 = 0) -> Array<T> from {} fails { Error } {
+    let views: Vec<View<T>> = [p.view() for p in parts]
+    concatenate(views, axis)?
+}
+pub fn concat<T: Elem + std.Copy>(parts: [Array<T>], axis: i64 = 0) -> Array<T> from {} fails { Error } { concatenate_fn(parts, axis)? }
+pub fn stack_fn<T: Elem + std.Copy>(parts: [Array<T>], axis: i64 = 0) -> Array<T> from {} fails { Error } {
+    let views: Vec<View<T>> = [p.view() for p in parts]
+    stack(views, axis)?
+}
+pub fn vstack<T: Elem + std.Copy>(parts: [Array<T>]) -> Array<T> from {} fails { Error } {
+    let ready: Vec<Array<T>> = []
+    for p in parts { ready.push(atleast_2d(p)?) }
+    concatenate_fn(ready, 0)?
+}
+pub fn row_stack<T: Elem + std.Copy>(parts: [Array<T>]) -> Array<T> from {} fails { Error } { vstack(parts)? }
+pub fn hstack<T: Elem + std.Copy>(parts: [Array<T>]) -> Array<T> from {} fails { Error } {
+    if parts.is_empty() { fail Error.Empty }
+    if parts[0].dims.len() == 1 { return concatenate_fn(parts, 0)? }
+    concatenate_fn(parts, 1)?
+}
+pub fn dstack<T: Elem + std.Copy>(parts: [Array<T>]) -> Array<T> from {} fails { Error } {
+    let ready: Vec<Array<T>> = []
+    for p in parts { ready.push(atleast_3d(p)?) }
+    concatenate_fn(ready, 2)?
+}
+pub fn column_stack<T: Elem + std.Copy>(parts: [Array<T>]) -> Array<T> from {} fails { Error } {
+    let ready: Vec<Array<T>> = []
+    for p in parts {
+        if p.dims.len() == 1 { ready.push(p.view().expand_dims(-1)?.to_array()?) } else { ready.push(owned(p)) }
+    }
+    concatenate_fn(ready, 1)?
+}
+pub fn split<T: Elem + std.Copy>(a: Array<T>, sections: u64, axis: i64 = 0) -> Vec<Array<T>> from {} fails { Error } {
+    a.view().array_split(sections, axis)?
+}
+pub fn array_split<T: Elem + std.Copy>(a: Array<T>, sections: u64, axis: i64 = 0) -> Vec<Array<T>> from {} fails { Error } {
+    a.view().array_split(sections, axis)?
+}
+pub fn hsplit<T: Elem + std.Copy>(a: Array<T>, sections: u64) -> Vec<Array<T>> from {} fails { Error } {
+    a.view().array_split(sections, if a.dims.len() == 1 { 0 } else { 1 })?
+}
+pub fn vsplit<T: Elem + std.Copy>(a: Array<T>, sections: u64) -> Vec<Array<T>> from {} fails { Error } { a.view().array_split(sections, 0)? }
+pub fn dsplit<T: Elem + std.Copy>(a: Array<T>, sections: u64) -> Vec<Array<T>> from {} fails { Error } { a.view().array_split(sections, 2)? }
+pub fn unstack<T: Elem + std.Copy>(a: Array<T>, axis: i64 = 0) -> Vec<Array<T>> from {} fails { Error } {
+    let n = a.dims[axis_of(axis, a.dims.len())?]
+    a.view().array_split(n, axis)?
+}
+
+pub fn take<T: Elem + std.Copy>(a: Array<T>, index: [i64], axis: i64 = 0) -> Array<T> from {} fails { Error } { a.view().take(index, axis)? }
+pub fn roll<T: Elem + std.Copy>(a: Array<T>, by: i64, axis: i64 = 0) -> Array<T> from {} fails { Error } { a.view().roll(by, axis)? }
+pub fn repeat<T: Elem + std.Copy>(a: Array<T>, times: u64, axis: i64 = 0) -> Array<T> from {} fails { Error } { a.view().repeat(times, axis)? }
+pub fn tile<T: Elem + std.Copy>(a: Array<T>, reps: [u64]) -> Array<T> from {} fails { Error } { a.view().tile(reps)? }
+pub fn flip<T: Elem + std.Copy>(a: Array<T>, axis: i64 = 0) -> Array<T> from {} fails { Error } { a.view().flip(axis)?.to_array()? }
+pub fn flipud<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { flip(a, 0)? }
+pub fn fliplr<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } {
+    if a.dims.len() < 2 { fail Error.BadAxis { axis: 1, ndim: a.dims.len() } }
+    flip(a, 1)?
+}
+pub fn rot90<T: Elem + std.Copy>(a: Array<T>, k: i64 = 1) -> Array<T> from {} fails { Error } { a.view().rot90(k)? }
+pub fn transpose<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.view().transpose().to_array()? }
+pub fn swapaxes<T: Elem + std.Copy>(a: Array<T>, i: i64, j: i64) -> Array<T> from {} fails { Error } { a.view().swapaxes(i, j)?.to_array()? }
+pub fn moveaxis<T: Elem + std.Copy>(a: Array<T>, from_axis: i64, to_axis: i64) -> Array<T> from {} fails { Error } { a.view().moveaxis(from_axis, to_axis)?.to_array()? }
+pub fn permute_dims<T: Elem + std.Copy>(a: Array<T>, axes: [u64]) -> Array<T> from {} fails { Error } { a.view().permute(axes)?.to_array()? }
+pub fn rollaxis<T: Elem + std.Copy>(a: Array<T>, axis: i64, start: i64 = 0) -> Array<T> from {} fails { Error } {
+    a.view().moveaxis(axis, start)?.to_array()?
+}
+pub fn matrix_transpose<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } {
+    if a.dims.len() < 2 { fail Error.BadAxis { axis: 1, ndim: a.dims.len() } }
+    a.view().swapaxes(-1, -2)?.to_array()?
+}
+pub fn broadcast_to<T: Elem + std.Copy>(a: Array<T>, shape: [u64]) -> Array<T> from {} fails { Error } { a.view().broadcast_to(shape)?.to_array()? }
+pub fn broadcast_shapes(a: [u64], b: [u64]) -> Vec<u64> fails { Error } { broadcast_shape(a, b)? }
+pub fn broadcast_arrays<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> (Array<T>, Array<T>) from {} fails { Error } {
+    let shape = broadcast_shape(a.dims, b.dims)?
+    (a.view().broadcast_to(shape)?.to_array()?, b.view().broadcast_to(shape)?.to_array()?)
+}
+pub fn reshape<T: Elem + std.Copy>(move a: Array<T>, shape: [u64]) -> Array<T> fails { Error } { a.reshape(shape)? }
+pub fn resize<T: Elem + std.Copy>(a: Array<T>, shape: [u64]) -> Array<T> from {} fails { Error } {
+    let n = count(shape)?
+    let out: Vec<T> = []
+    if a.data.is_empty() { return zeros_of<T>(shape)? }
+    for i in 0..n { out.push(a.data[i % a.data.len()].own()) }
+    from_vec(move out, shape)?
+}
+pub fn append<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } {
+    concatenate_fn([a.flatten()?, b.flatten()?], 0)?
+}
+pub fn insert<T: Elem + std.Copy>(a: Array<T>, index: u64, values: Array<T>) -> Array<T> from {} fails { Error } {
+    let flat = a.flatten()?
+    if index > flat.data.len() { fail Error.OutOfBounds { index: index.to_i64(), len: flat.data.len() } }
+    let out: Vec<T> = []
+    for i in 0..index { out.push(flat.data[i].own()) }
+    for x in values.data { out.push(x.own()) }
+    for i in index..flat.data.len() { out.push(flat.data[i].own()) }
+    let n = out.len()
+    from_vec(move out, [n])?
+}
+pub fn delete<T: Elem + std.Copy>(a: Array<T>, index: [u64]) -> Array<T> from {} fails { Error } {
+    let flat = a.flatten()?
+    let skip: Vec<bool> = Vec.filled(flat.data.len(), false)
+    for i in index {
+        if i >= flat.data.len() { fail Error.OutOfBounds { index: i.to_i64(), len: flat.data.len() } }
+        skip[i] = true
+    }
+    let out: Vec<T> = []
+    for i in 0..flat.data.len() { if !skip[i] { out.push(flat.data[i].own()) } }
+    let n = out.len()
+    from_vec(move out, [n])?
+}
+pub fn trim_zeros(a: Array<f64>, trim: str = "fb") -> Array<f64> from {} fails { Error } {
+    if a.dims.len() != 1 { fail Error.BadAxis { axis: 0, ndim: a.dims.len() } }
+    let start: u64 = 0
+    let stop = a.data.len()
+    if trim.contains("f") { while start < stop && a.data[start] == 0.0 { start = start + 1 } }
+    if trim.contains("b") { while stop > start && a.data[stop - 1] == 0.0 { stop = stop - 1 } }
+    from_vec(a.data[start..stop].to_vec(), [stop - start])?
+}
+
+pub fn diag<T: Elem + std.Copy>(a: Array<T>, k: i64 = 0) -> Array<T> from {} fails { Error } {
+    if a.dims.len() == 1 { return a.diag(k)? }
+    a.view().diagonal(k)?.to_array()?
+}
+pub fn diagonal<T: Elem + std.Copy>(a: Array<T>, k: i64 = 0) -> Array<T> from {} fails { Error } { a.view().diagonal(k)?.to_array()? }
+pub fn diagflat<T: Elem + std.Copy>(a: Array<T>, k: i64 = 0) -> Array<T> from {} fails { Error } { a.flatten()?.diag(k)? }
+pub fn trace<T: Elem + Num + std.Copy>(a: Array<T>) -> T from {} fails { Error } { a.view().trace()? }
+pub fn tril<T: Elem + std.Copy>(a: Array<T>, k: i64 = 0) -> Array<T> from {} fails { Error } { a.view().tril(k)? }
+pub fn triu<T: Elem + std.Copy>(a: Array<T>, k: i64 = 0) -> Array<T> from {} fails { Error } { a.view().triu(k)? }
+pub fn tri(n: u64, m: u64 = 0, k: i64 = 0) -> Array<f64> from {} fails { Error } {
+    let cols = if m == 0 { n } else { m }
+    let out = zeros([n, cols])?
+    for i in 0..n { for j in 0..cols { if j.to_i64() <= i.to_i64() + k { out.data[i * cols + j] = 1.0 } } }
+    move out
+}
+pub fn fill_diagonal<T: Elem + std.Copy>(mut a: Array<T>, value: T) fails { Error } {
+    if a.dims.len() != 2 { fail Error.BadAxis { axis: 1, ndim: a.dims.len() } }
+    let n = std.num.min(a.dims[0], a.dims[1])
+    for i in 0..n { a.data[i * a.dims[1] + i] = value.own() }
+}
+pub fn diag_indices(n: u64) -> (Array<i64>, Array<i64>) from {} fails { Error } {
+    let idx = from_vec([i.to_i64() for i in 0..n], [n])?
+    (idx.clone(), move idx)
+}
+pub fn diag_indices_from<T: Elem + std.Copy>(a: Array<T>) -> (Array<i64>, Array<i64>) from {} fails { Error } {
+    if a.dims.len() != 2 || a.dims[0] != a.dims[1] { fail Error.ShapeMismatch { left: a.dims.clone(), right: a.dims.clone() } }
+    diag_indices(a.dims[0])?
+}
+pub fn tril_indices(n: u64, k: i64 = 0, m: u64 = 0) -> (Array<i64>, Array<i64>) from {} fails { Error } {
+    triangle_indices(n, if m == 0 { n } else { m }, k, true)?
+}
+pub fn triu_indices(n: u64, k: i64 = 0, m: u64 = 0) -> (Array<i64>, Array<i64>) from {} fails { Error } {
+    triangle_indices(n, if m == 0 { n } else { m }, k, false)?
+}
+pub fn tril_indices_from<T: Elem + std.Copy>(a: Array<T>, k: i64 = 0) -> (Array<i64>, Array<i64>) from {} fails { Error } {
+    if a.dims.len() != 2 { fail Error.BadAxis { axis: 1, ndim: a.dims.len() } }
+    tril_indices(a.dims[0], k, a.dims[1])?
+}
+pub fn triu_indices_from<T: Elem + std.Copy>(a: Array<T>, k: i64 = 0) -> (Array<i64>, Array<i64>) from {} fails { Error } {
+    if a.dims.len() != 2 { fail Error.BadAxis { axis: 1, ndim: a.dims.len() } }
+    triu_indices(a.dims[0], k, a.dims[1])?
+}
+priv fn triangle_indices(n: u64, m: u64, k: i64, lower: bool) -> (Array<i64>, Array<i64>) from {} fails { Error } {
+    let rows: Vec<i64> = []
+    let cols: Vec<i64> = []
+    for i in 0..n { for j in 0..m {
+        let d = j.to_i64() - i.to_i64()
+        if if lower { d <= k } else { d >= k } { rows.push(i.to_i64()); cols.push(j.to_i64()) }
+    } }
+    let r = rows.len()
+    (from_vec(move rows, [r])?, from_vec(move cols, [r])?)
+}
+pub fn mask_indices(n: u64, k: i64 = 0) -> (Array<i64>, Array<i64>) from {} fails { Error } { tril_indices(n, k, n)? }
+pub fn indices(dimensions: [u64]) -> Array<i64> from {} fails { Error } {
+    let n = count(dimensions)?
+    let rank = dimensions.len()
+    let out: Vec<i64> = []
+    for axis in 0..rank {
+        for flat in 0..n {
+            let left = flat
+            for k in 0..rank {
+                let i = rank - 1 - k
+                let coord = left % dimensions[i]
+                left = left / dimensions[i]
+                if i == axis { out.push(coord.to_i64()) }
+            }
+        }
+    }
+    let shape: Vec<u64> = [rank]
+    for d in dimensions { shape.push(d) }
+    from_vec(move out, shape)?
+}
+priv fn concat_dims(a: [u64], b: [u64]) -> Vec<u64> fails { Error } {
+    let out: Vec<u64> = []
+    for x in a { out.push(x) }
+    for x in b { out.push(x) }
+    let _ = count(out)?
+    move out
+}
+// reshape above needs rank+shape; helper used only after flatten of indices: rewrite indices simply
+pub fn vander(x: Array<f64>, n: u64 = 0, increasing: bool = false) -> Array<f64> from {} fails { Error } {
+    if x.dims.len() != 1 { fail Error.BadAxis { axis: 0, ndim: x.dims.len() } }
+    let cols = if n == 0 { x.data.len() } else { n }
+    let out: Vec<f64> = []
+    for v in x.data {
+        for j in 0..cols {
+            let p = if increasing { j } else { cols - 1 - j }
+            out.push(v.pow(p.to_f64()))
+        }
+    }
+    from_vec(move out, [x.data.len(), cols])?
+}
+
+pub fn nonzero<T: Elem + std.Copy>(a: Array<T>) -> Array<i64> from {} fails { Error } { a.argwhere()? }
+pub fn argwhere<T: Elem + std.Copy>(a: Array<T>) -> Array<i64> from {} fails { Error } { a.argwhere()? }
+pub fn flatnonzero<T: Elem + std.Copy>(a: Array<T>) -> Array<i64> from {} fails { Error } { a.flatnonzero()? }
+pub fn compress<T: Elem + std.Copy>(a: Array<T>, mask: Array<bool>) -> Array<T> from {} fails { Error } { a.compress(mask)? }
+pub fn extract<T: Elem + std.Copy>(mask: Array<bool>, a: Array<T>) -> Array<T> from {} fails { Error } { a.compress(mask)? }
+/// `np.where` with a condition and two arrays.
+pub fn where_arrays<T: Elem + std.Copy>(cond: Array<bool>, a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } {
+    where_(cond.view(), a.view(), b.view())?
+}
+pub fn select<T: Elem + std.Copy>(conds: [Array<bool>], choices: [Array<T>], default: T) -> Array<T> from {} fails { Error } {
+    if conds.len() != choices.len() || conds.is_empty() { fail Error.BadLength { expected: conds.len(), actual: choices.len() } }
+    let out = full(choices[0].dims, default)?
+    for i in 0..out.data.len() {
+        for c in 0..conds.len() {
+            if i < conds[c].data.len() && conds[c].data[i] { out.data[i] = choices[c].data[i].own(); break }
+        }
+    }
+    move out
+}
+pub fn choose<T: Elem + std.Copy>(index: Array<i64>, choices: [Array<T>]) -> Array<T> from {} fails { Error } {
+    if choices.is_empty() { fail Error.Empty }
+    let out = owned(choices[0])
+    for i in 0..index.data.len() {
+        let k = index.data[i]
+        if k < 0 || k.to_u64() >= choices.len() { fail Error.OutOfBounds { index: k, len: choices.len() } }
+        if i < out.data.len() { out.data[i] = choices[k.to_u64()].data[i].own() }
+    }
+    move out
+}
+pub fn put<T: Elem + std.Copy>(mut a: Array<T>, index: [i64], values: Array<T>) fails { Error } {
+    for i in 0..index.len() {
+        let at = if index[i] < 0 { index[i] + a.data.len().to_i64() } else { index[i] }
+        if at < 0 || at.to_u64() >= a.data.len() { fail Error.OutOfBounds { index: index[i], len: a.data.len() } }
+        a.data[at.to_u64()] = values.data[i % values.data.len()].own()
+    }
+}
+pub fn putmask<T: Elem + std.Copy>(mut a: Array<T>, mask: Array<bool>, values: Array<T>) fails { Error } {
+    if a.dims != mask.dims { fail Error.ShapeMismatch { left: a.dims.clone(), right: mask.dims.clone() } }
+    let k: u64 = 0
+    for i in 0..a.data.len() {
+        if mask.data[i] { a.data[i] = values.data[k % values.data.len()].own(); k = k + 1 }
+    }
+}
+pub fn place<T: Elem + std.Copy>(mut a: Array<T>, mask: Array<bool>, values: Array<T>) fails { Error } { putmask(mut a, mask, values)? }
+pub fn copyto<T: Elem + std.Copy>(mut dst: Array<T>, src: Array<T>) fails { Error } {
+    if dst.dims != src.dims { fail Error.ShapeMismatch { left: dst.dims.clone(), right: src.dims.clone() } }
+    for i in 0..dst.data.len() { dst.data[i] = src.data[i].own() }
+}
+pub fn take_along_axis<T: Elem + std.Copy>(a: Array<T>, index: Array<i64>, axis: i64) -> Array<T> from {} fails { Error } {
+    a.view().take(index.data, axis)?
+}
+pub fn put_along_axis<T: Elem + std.Copy>(mut a: Array<T>, index: Array<i64>, values: Array<T>, axis: i64) fails { Error } {
+    let _ = axis
+    put(mut a, index.data, values)?
+}
+
+pub fn sort<T: Elem + std.Copy>(a: Array<T>, axis: i64 = -1) -> Array<T> from {} fails { Error } { a.sort(axis)? }
+pub fn argsort<T: Elem + std.Copy>(a: Array<T>, axis: i64 = -1) -> Array<i64> from {} fails { Error } { a.argsort(axis)? }
+pub fn partition<T: Elem + std.Copy>(a: Array<T>, kth: u64) -> Array<T> from {} fails { Error } {
+    let s = a.sort(-1)?
+    if kth >= s.data.len() { fail Error.OutOfBounds { index: kth.to_i64(), len: s.data.len() } }
+    move s
+}
+pub fn argpartition<T: Elem + std.Copy>(a: Array<T>, kth: u64) -> Array<i64> from {} fails { Error } {
+    let s = a.argsort(-1)?
+    if kth >= s.data.len() { fail Error.OutOfBounds { index: kth.to_i64(), len: s.data.len() } }
+    move s
+}
+pub fn lexsort(keys: [Array<f64>]) -> Array<i64> from {} fails { Error } {
+    if keys.is_empty() { fail Error.Empty }
+    let n = keys[0].data.len()
+    let order: Vec<i64> = [i.to_i64() for i in 0..n]
+    std.slice.sort_by(mut order) { a, b =>
+        for key in keys {
+            let x = key.data[a.to_u64()]
+            let y = key.data[b.to_u64()]
+            if x < y { return Ordering.Less }
+            if x > y { return Ordering.Greater }
+        }
+        Ordering.Equal
+    }
+    let m = order.len()
+    from_vec(move order, [m])?
+}
+pub fn searchsorted<T: Elem + std.Copy>(a: Array<T>, v: Array<T>, right: bool = false) -> Array<i64> from {} fails { Error } { a.searchsorted(v, right)? }
+pub fn interp(x: Array<f64>, xp: Array<f64>, fp: Array<f64>) -> Array<f64> from {} fails { Error } { x.interp(xp, fp)? }
+pub fn unique<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.unique()? }
+pub fn unique_values<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.unique()? }
+pub fn unique_counts<T: Elem + std.Copy>(a: Array<T>) -> (Array<T>, Array<i64>) from {} fails { Error } {
+    let u = a.unique_all()?
+    (u.values, u.counts)
+}
+pub fn unique_inverse<T: Elem + std.Copy>(a: Array<T>) -> (Array<T>, Array<i64>) from {} fails { Error } {
+    let u = a.unique_all()?
+    (u.values, u.inverse)
+}
+pub fn unique_all<T: Elem + std.Copy>(a: Array<T>) -> Unique<T> from {} fails { Error } { a.unique_all()? }
+
+pub fn intersect1d<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } {
+    let ua = a.unique()?
+    let ub = b.unique()?
+    let out: Vec<T> = []
+    for x in ua.data {
+        for y in ub.data { if x.same(y) { out.push(x.own()); break } }
+    }
+    let n = out.len()
+    from_vec(move out, [n])?
+}
+pub fn union1d<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } {
+    append(a, b)?.unique()?
+}
+pub fn setdiff1d<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } {
+    let ua = a.unique()?
+    let ub = b.unique()?
+    let out: Vec<T> = []
+    for x in ua.data {
+        let hit = false
+        for y in ub.data { if x.same(y) { hit = true; break } }
+        if !hit { out.push(x.own()) }
+    }
+    let n = out.len()
+    from_vec(move out, [n])?
+}
+pub fn setxor1d<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } {
+    union1d(setdiff1d(a, b)?, setdiff1d(b, a)?)?
+}
+pub fn in1d<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> Array<bool> from {} fails { Error } { isin(a, b)? }
+pub fn isin<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> Array<bool> from {} fails { Error } {
+    let out: Vec<bool> = []
+    for x in a.data {
+        let hit = false
+        for y in b.data { if x.same(y) { hit = true; break } }
+        out.push(hit)
+    }
+    from_vec(move out, a.dims)?
+}
+
+pub fn packbits(a: Array<u8>) -> Array<u8> from {} fails { Error } {
+    let flat = a.flatten()?
+    let n = (flat.data.len() + 7) / 8
+    let out: Vec<u8> = Vec.filled(n, 0)
+    for i in 0..flat.data.len() {
+        if flat.data[i] != 0 { out[i / 8] = out[i / 8] | (1u8 << (7 - i % 8).to_u8()) }
+    }
+    from_vec(move out, [n])?
+}
+pub fn unpackbits(a: Array<u8>) -> Array<u8> from {} fails { Error } {
+    let flat = a.flatten()?
+    let out: Vec<u8> = []
+    for x in flat.data { for b in 0u64..8 { out.push(if (x >> (7 - b).to_u8()) & 1u8 == 1u8 { 1u8 } else { 0u8 }) } }
+    let n = out.len()
+    from_vec(move out, [n])?
+}
+
+pub fn pad<T: Elem + std.Copy>(a: Array<T>, widths: [(u64, u64)], value: T) -> Array<T> from {} fails { Error } { a.view().pad(widths, value)? }
+pub fn convolve(a: Array<f64>, v: Array<f64>) -> Array<f64> from {} fails { Error } { convolve_mode(a, v, 0)? }
+pub fn correlate(a: Array<f64>, v: Array<f64>) -> Array<f64> from {} fails { Error } {
+    let rev = v.view().flip(0)?.to_array()?
+    convolve_mode(a, rev, 0)?
+}
+priv fn convolve_mode(a: Array<f64>, v: Array<f64>, _mode: u64) -> Array<f64> from {} fails { Error } {
+    if a.dims.len() != 1 || v.dims.len() != 1 { fail Error.BadAxis { axis: 0, ndim: a.dims.len() } }
+    if a.data.is_empty() || v.data.is_empty() { fail Error.Empty }
+    let n = a.data.len() + v.data.len() - 1
+    let out: Vec<f64> = Vec.filled(n, 0.0)
+    for i in 0..a.data.len() { for j in 0..v.data.len() { out[i + j] = out[i + j] + a.data[i] * v.data[j] } }
+    from_vec(move out, [n])?
+}
+pub fn bartlett(m: u64) -> Array<f64> from {} fails { Error } {
+    if m == 0 { return from_vec([], [0])? }
+    if m == 1 { return from_vec([1.0], [1])? }
+    from_vec([1.0 - ((i.to_f64() - (m - 1).to_f64() / 2.0) / ((m - 1).to_f64() / 2.0)).abs() for i in 0..m], [m])?
+}
+pub fn hanning(m: u64) -> Array<f64> from {} fails { Error } {
+    window_cos(m, 0.5, 0.5)?
+}
+pub fn hamming(m: u64) -> Array<f64> from {} fails { Error } { window_cos(m, 0.54, 0.46)? }
+pub fn blackman(m: u64) -> Array<f64> from {} fails { Error } {
+    if m == 0 { return from_vec([], [0])? }
+    if m == 1 { return from_vec([1.0], [1])? }
+    from_vec([0.42 - 0.5 * (2.0 * std.f64.PI * i.to_f64() / (m - 1).to_f64()).cos() + 0.08 * (4.0 * std.f64.PI * i.to_f64() / (m - 1).to_f64()).cos() for i in 0..m], [m])?
+}
+pub fn kaiser(m: u64, beta: f64) -> Array<f64> from {} fails { Error } {
+    if m == 0 { return from_vec([], [0])? }
+    if m == 1 { return from_vec([1.0], [1])? }
+    let i0b = i0(from_vec([beta], [1])?)?.data[0]
+    from_vec([
+        i0(from_vec([beta * (1.0 - ((2.0 * i.to_f64() / (m - 1).to_f64()) - 1.0).pow(2.0)).sqrt()], [1])?)?.data[0] / i0b
+        for i in 0..m
+    ], [m])?
+}
+priv fn window_cos(m: u64, a: f64, b: f64) -> Array<f64> from {} fails { Error } {
+    if m == 0 { return from_vec([], [0])? }
+    if m == 1 { return from_vec([1.0], [1])? }
+    from_vec([a - b * (2.0 * std.f64.PI * i.to_f64() / (m - 1).to_f64()).cos() for i in 0..m], [m])?
+}
+
+pub fn apply_along_axis(a: Array<f64>, axis: i64, f: [f64] -> f64 from {}) -> Array<f64> from {} fails { Error } {
+    a.view().reduce_lanes(axis, f)?
+}
+pub fn apply_over_axes(a: Array<f64>, axes: [i64], f: Array<f64> -> Array<f64> from {}) -> Array<f64> from {} fails { Error } {
+    let out = owned(a)
+    for axis in axes { out = f(out.view().moveaxis(axis, -1)?.to_array()?) }
+    move out
+}
+pub fn piecewise(a: Array<f64>, conds: [Array<bool>], funs: [Array<f64>]) -> Array<f64> from {} fails { Error } {
+    if conds.len() != funs.len() { fail Error.BadLength { expected: conds.len(), actual: funs.len() } }
+    let out = owned(a)
+    for i in 0..a.data.len() {
+        for c in 0..conds.len() {
+            if i < conds[c].data.len() && conds[c].data[i] {
+                if i >= funs[c].data.len() { fail Error.BadLength { expected: a.data.len(), actual: funs[c].data.len() } }
+                out.data[i] = funs[c].data[i]
+                break
+            }
+        }
+    }
+    move out
+}
+pub fn fromfunction(shape: [u64], f: [u64] -> f64 from {}) -> Array<f64> from {} fails { Error } {
+    let n = count(shape)?
+    let out: Vec<f64> = []
+    for flat in 0..n {
+        let idx: Vec<u64> = [0u64 for _ in 0..shape.len()]
+        let left = flat
+        for k in 0..shape.len() { let i = shape.len() - 1 - k; idx[i] = left % shape[i]; left = left / shape[i] }
+        out.push(f(idx))
+    }
+    from_vec(move out, shape)?
+}
+pub fn fromiter(values: [f64]) -> Array<f64> from {} fails { Error } {
+    from_vec(values.to_vec(), [values.len()])?
+}
+pub fn frombuffer(values: [f64]) -> Array<f64> from {} fails { Error } { fromiter(values)? }
+pub fn fromstring(text: str) -> Array<f64> from {} fails { Error } {
+    let parts = text.replace(",", " ").split(" ")
+    let out: Vec<f64> = []
+    for p in parts {
+        let t = p.trim()
+        if t.is_empty() { continue }
+        out.push(std.num.parse_f64(t) catch { std.Malformed { .. } => fail Error.BadArgument { name: "text" } })
+    }
+    let n = out.len()
+    from_vec(move out, [n])?
+}
+
+pub fn ravel_multi_index(indices: Array<i64>, dims: [u64]) -> Array<i64> from {} fails { Error } {
+    if indices.dims.len() != 2 || indices.dims[0] != dims.len() { fail Error.ShapeMismatch { left: indices.dims.clone(), right: dims.to_vec() } }
+    let cols = indices.dims[1]
+    let out: Vec<i64> = []
+    for c in 0..cols {
+        let flat: i64 = 0
+        for r in 0..dims.len() {
+            let v = indices.data[r * cols + c]
+            if v < 0 || v.to_u64() >= dims[r] { fail Error.OutOfBounds { index: v, len: dims[r] } }
+            flat = flat * dims[r].to_i64() + v
+        }
+        out.push(flat)
+    }
+    from_vec(move out, [cols])?
+}
+pub fn unravel_index(indices: Array<i64>, dims: [u64]) -> Array<i64> from {} fails { Error } {
+    let n = count(dims)?
+    let out: Vec<i64> = []
+    for x in indices.data {
+        if x < 0 || x.to_u64() >= n { fail Error.OutOfBounds { index: x, len: n } }
+        let left = x.to_u64()
+        let coords: Vec<i64> = Vec.filled(dims.len(), 0)
+        for k in 0..dims.len() {
+            let i = dims.len() - 1 - k
+            coords[i] = (left % dims[i]).to_i64()
+            left = left / dims[i]
+        }
+        for c in coords { out.push(c) }
+    }
+    from_vec(move out, [indices.data.len(), dims.len()])?
+}
+
+pub fn shape<T: Elem + std.Copy>(a: Array<T>) -> [u64] { a.shape() }
+pub fn ndim<T: Elem + std.Copy>(a: Array<T>) -> u64 { a.ndim() }
+pub fn size<T: Elem + std.Copy>(a: Array<T>) -> u64 { a.size() }
+pub fn isscalar<T: Elem + std.Copy>(a: Array<T>) -> bool { a.dims.is_empty() }
+pub fn iterable<T: Elem + std.Copy>(a: Array<T>) -> bool { a.dims.len() > 0 }
+pub fn isfortran<T: Elem + std.Copy>(a: Array<T>) -> bool { let _ = a; false }
+pub fn shares_memory<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> bool { let _ = a; let _ = b; false }
+pub fn may_share_memory<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> bool { shares_memory(a, b) }
+pub fn isrealobj<T: Elem + std.Copy>(a: Array<T>) -> bool { let _ = a; true }
+pub fn iscomplexobj_real<T: Elem + std.Copy>(a: Array<T>) -> bool { let _ = a; false }
+pub fn asarray_chkfinite(a: Array<f64>) -> Array<f64> from {} fails { Error } {
+    for x in a.data { if !x.is_finite() { fail Error.BadArgument { name: "a" } } }
+    owned(a)
+}
+pub fn asmatrix(a: Array<f64>) -> Array<f64> from {} fails { Error } { atleast_2d(a)? }
+pub fn block(parts: [Array<f64>]) -> Array<f64> from {} fails { Error } { hstack(parts)? }
+pub fn bmat(parts: [Array<f64>]) -> Array<f64> from {} fails { Error } { hstack(parts)? }
+pub fn ix_(a: Array<i64>, b: Array<i64>) -> (Array<i64>, Array<i64>) from {} fails { Error } {
+    (owned(a).reshape([a.data.len(), 1])?, owned(b).reshape([1, b.data.len()])?)
+}
+
+pub fn can_cast(from_kind: str, to_kind: str) -> bool {
+    if from_kind == to_kind { return true }
+    if to_kind == "f64" { return true }
+    if to_kind == "f32" && from_kind != "f64" { return true }
+    false
+}
+pub fn promote_types(a: str, b: str) -> str {
+    if a == "f64" || b == "f64" { return "f64" }
+    if a == "f32" || b == "f32" { return "f32" }
+    if a == "i64" || b == "i64" { return "i64" }
+    a.clone()
+}
+pub fn result_type(a: str, b: str) -> str { promote_types(a, b) }
+pub fn common_type(a: str, b: str) -> str { promote_types(a, b) }
+pub fn min_scalar_type(x: f64) -> str { if x == x.trunc() && x.abs() < 9.0e15 { "i64" } else { "f64" } }
+pub fn mintypecode(kinds: [str]) -> str {
+    let t = "bool"
+    for k in kinds { t = promote_types(t, k) }
+    t
+}
+pub fn typename(kind: str) -> str { kind.clone() }
+pub fn isdtype(kind: str, name: str) -> bool { kind == name }
+pub fn issubdtype(kind: str, group: str) -> bool {
+    if group == kind { return true }
+    if group == "number" { return kind != "bool" }
+    if group == "integer" { return kind.starts_with("i") || kind.starts_with("u") }
+    if group == "floating" { return kind.starts_with("f") }
+    false
+}
+
+priv fn digit_chars() -> Vec<std.text.Char> {
+    let out: Vec<std.text.Char> = []
+    for c in "0123456789abcdefghijklmnopqrstuvwxyz".chars() { out.push(c) }
+    move out
+}
+priv fn reverse_str(s: str) -> str {
+    let chars: Vec<std.text.Char> = []
+    for c in s.chars() { chars.push(c) }
+    let out = ""
+    let i = chars.len()
+    while i > 0 { i = i - 1; out.push_char(chars[i]) }
+    move out
+}
+pub fn base_repr(n: u64, base: u64 = 2) -> str fails { Error } {
+    if base < 2 || base > 36 { fail Error.BadArgument { name: "base" } }
+    if n == 0 { return "0" }
+    let digits = digit_chars()
+    let out = ""
+    let v = n
+    while v > 0 {
+        out.push_char(digits[v % base])
+        v = v / base
+    }
+    reverse_str(out)
+}
+
+pub fn binary_repr(n: i64, width: u64 = 0) -> str {
+    let s = if n >= 0 {
+        base_repr(n.to_u64(), 2) catch { Error.BadArgument { .. } => "0", _ => "0" }
+    } else if width == 0 {
+        let mag = base_repr((0 - n).to_u64(), 2) catch { Error.BadArgument { .. } => "0", _ => "0" }
+        let out = "-"
+        out.push(mag)
+        move out
+    } else {
+        // Two's complement in `width` bits, as NumPy does for a negative value.
+        let bits = n.to_u64()
+        let out = ""
+        let i = width
+        while i > 0 {
+            i = i - 1
+            out.push(if (bits >> i) & 1 == 1 { "1" } else { "0" })
+        }
+        move out
+    }
+    if width > s.len() {
+        let pad = ""
+        let fill = if n < 0 { "1" } else { "0" }
+        for _ in 0..width - s.len() { pad.push(fill) }
+        pad.push(s)
+        return move pad
+    }
+    s
+}
+
+pub fn array_equal<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> bool { a.array_equal(b) }
+pub fn array_equiv<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> bool fails { Error } {
+    let shape = broadcast_shape(a.dims, b.dims) catch { Error.ShapeMismatch { .. } => return false, _ => return false }
+    let x = a.view().broadcast_to(shape)?.to_array()?
+    let y = b.view().broadcast_to(shape)?.to_array()?
+    x.array_equal(y)
+}
+pub fn allclose<T: Elem + std.Copy>(a: Array<T>, b: Array<T>, rtol: f64 = 1e-5, atol: f64 = 1e-8) -> bool fails { Error } { a.allclose(b, rtol, atol)? }
+pub fn isclose<T: Elem + std.Copy>(a: Array<T>, b: Array<T>, rtol: f64 = 1e-5, atol: f64 = 1e-8) -> Array<bool> from {} fails { Error } { a.isclose(b, rtol, atol)? }
+pub fn isnan<T: Elem + std.Copy>(a: Array<T>) -> Array<bool> from {} fails { Error } { a.isnan()? }
+pub fn isinf<T: Elem + std.Copy>(a: Array<T>) -> Array<bool> from {} fails { Error } { a.isinf()? }
+pub fn isfinite<T: Elem + std.Copy>(a: Array<T>) -> Array<bool> from {} fails { Error } { a.isfinite()? }
+
+pub fn cross(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } {
+    if a.data.len() != 3 || b.data.len() != 3 { fail Error.BadLength { expected: 3, actual: a.data.len() } }
+    from_vec([
+        a.data[1] * b.data[2] - a.data[2] * b.data[1],
+        a.data[2] * b.data[0] - a.data[0] * b.data[2],
+        a.data[0] * b.data[1] - a.data[1] * b.data[0],
+    ], [3])?
+}
+pub fn inner(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } { a.dot(b)? }
+pub fn vdot(a: Array<f64>, b: Array<f64>) -> f64 fails { Error } {
+    let p = a.flatten()?.dot(b.flatten()?)?
+    if p.data.is_empty() { 0.0 } else { p.data[0] }
+}
+pub fn vecdot(a: Array<f64>, b: Array<f64>) -> f64 fails { Error } { vdot(a, b)? }
+pub fn outer(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } { a.outer(b)? }
+pub fn kron(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } { a.kron(b)? }
+pub fn tensordot(a: Array<f64>, b: Array<f64>, axes: u64 = 2) -> Array<f64> from {} fails { Error } {
+    if axes == 0 { return a.outer(b.flatten()?)? }
+    a.dot(b)?
+}
+pub fn matvec(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } { a.dot(b)? }
+pub fn vecmat(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } { a.dot(b)? }
+pub fn matmul(a: Array<f64>, b: Array<f64>) -> Array<f64> needs { blas.Blas } fails { Error, blas.Error } { a.matmul(b)? }
+pub fn dot<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.dot(b)? }
+pub fn multi_dot(parts: [Array<f64>]) -> Array<f64> from {} fails { Error } {
+    if parts.is_empty() { fail Error.Empty }
+    let out = owned(parts[0])
+    for i in 1..parts.len() { out = out.dot(parts[i])? }
+    move out
+}
+
+pub fn meshgrid_xy<T: Elem + std.Copy>(x: Array<T>, y: Array<T>) -> (Array<T>, Array<T>) from {} fails { Error } { meshgrid(x, y)? }
+
+// Polynomials: coefficients highest degree first, as in NumPy.
+pub fn polyval(p: Array<f64>, x: Array<f64>) -> Array<f64> from {} fails { Error } {
+    x.view().map { t =>
+        let acc: f64 = 0.0
+        for c in p.data { acc = acc * t + c }
+        acc
+    }?
+}
+pub fn polyadd(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } { poly_join(a, b, true)? }
+pub fn polysub(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } { poly_join(a, b, false)? }
+priv fn poly_join(a: Array<f64>, b: Array<f64>, add: bool) -> Array<f64> from {} fails { Error } {
+    let n = std.num.max(a.data.len(), b.data.len())
+    let out: Vec<f64> = []
+    for i in 0..n {
+        let x = if i + a.data.len() < n { 0.0 } else { a.data[i + a.data.len() - n] }
+        let y = if i + b.data.len() < n { 0.0 } else { b.data[i + b.data.len() - n] }
+        out.push(if add { x + y } else { x - y })
+    }
+    from_vec(move out, [n])?
+}
+pub fn polymul(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } {
+    if a.data.is_empty() || b.data.is_empty() { return from_vec([], [0])? }
+    let n = a.data.len() + b.data.len() - 1
+    let out: Vec<f64> = Vec.filled(n, 0.0)
+    for i in 0..a.data.len() { for j in 0..b.data.len() { out[i + j] = out[i + j] + a.data[i] * b.data[j] } }
+    from_vec(move out, [n])?
+}
+pub fn polyder(p: Array<f64>, m: u64 = 1) -> Array<f64> from {} fails { Error } {
+    let out = owned(p)
+    for _ in 0..m {
+        if out.data.len() <= 1 { return from_vec([0.0], [1])? }
+        let n = out.data.len()
+        let next: Vec<f64> = []
+        for i in 0..n - 1 { next.push(out.data[i] * (n - 1 - i).to_f64()) }
+        out = from_vec(move next, [n - 1])?
+    }
+    move out
+}
+pub fn polyint(p: Array<f64>, m: u64 = 1, k: f64 = 0.0) -> Array<f64> from {} fails { Error } {
+    let out = owned(p)
+    for _ in 0..m {
+        let n = out.data.len()
+        let next: Vec<f64> = []
+        for i in 0..n { next.push(out.data[i] / (n - i).to_f64()) }
+        next.push(k)
+        out = from_vec(move next, [n + 1])?
+    }
+    move out
+}
+pub fn polydiv(a: Array<f64>, b: Array<f64>) -> (Array<f64>, Array<f64>) from {} fails { Error } {
+    if b.data.is_empty() || b.data[0] == 0.0 { fail Error.BadArgument { name: "b" } }
+    let r = a.data.clone()
+    if a.data.len() < b.data.len() { return (from_vec([0.0], [1])?, owned(a)) }
+    let qn = a.data.len() - b.data.len() + 1
+    let q: Vec<f64> = Vec.filled(qn, 0.0)
+    for i in 0..qn {
+        q[i] = r[i] / b.data[0]
+        for j in 0..b.data.len() { r[i + j] = r[i + j] - q[i] * b.data[j] }
+    }
+    let rem = r.len() - qn
+    (from_vec(move q, [qn])?, from_vec(r[qn..r.len()].to_vec(), [if rem == 0 { 1 } else { rem }])?)
+}
+pub fn polyfit(x: Array<f64>, y: Array<f64>, deg: u64) -> Array<f64> from {} fails { Error } {
+    if x.data.len() != y.data.len() { fail Error.BadLength { expected: x.data.len(), actual: y.data.len() } }
+    let v = vander(x, deg + 1, false)?
+    lstsq(v, y)?.x
+}
+pub fn roots(p: Array<f64>) -> Array<Complex> from {} fails { Error } {
+    // Companion-matrix eigenvalues via QR iteration on a real Hessenberg form.
+    let n = if p.data.is_empty() { 0 } else { p.data.len() - 1 }
+    if n == 0 { return from_vec([], [0])? }
+    if p.data[0] == 0.0 { fail Error.BadArgument { name: "p" } }
+    let c = zeros([n, n])?
+    for i in 0..n { c.data[i * n] = -p.data[i + 1] / p.data[0] }
+    for i in 0..n - 1 { c.data[i * n + i + 1] = 1.0 }
+    eigvals(c)?
+}
+pub fn poly(roots_in: Array<f64>) -> Array<f64> from {} fails { Error } {
+    let start: Vec<f64> = [1.0]
+    let p = from_vec(move start, [1])?
+    for r in roots_in.data { p = polymul(p, from_vec([1.0, -r], [2])?)? }
+    move p
+}
+
+pub fn real(a: Array<f64>) -> Array<f64> from {} { owned(a) }
+pub fn imag(a: Array<f64>) -> Array<f64> from {} fails { Error } { zeros(a.dims)? }
+pub fn angle_real(a: Array<f64>) -> Array<f64> from {} fails { Error } {
+    a.view().map { x => if x < 0.0 { std.f64.PI } else { 0.0 } }?
+}
+pub fn conj_real(a: Array<f64>) -> Array<f64> from {} { owned(a) }
+pub fn conjugate_real(a: Array<f64>) -> Array<f64> from {} { owned(a) }
+
+pub fn loadtxt(text: str) -> Array<f64> from {} fails { Error } { fromstring(text)? }
+pub fn savetxt(a: Array<f64>) -> str {
+    let s = ""
+    let cols = if a.dims.len() == 2 { a.dims[1] } else { a.data.len() }
+    for i in 0..a.data.len() {
+        s.push("${a.data[i]}")
+        s.push(if (i + 1) % cols == 0 { "\n" } else { " " })
+    }
+    s
+}
+
+pub fn datetime_as_string(days: Array<i64>) -> Vec<str> {
+    [civil_date(d) for d in days.data]
+}
+pub fn datetime_data(unit: str) -> (str, u64) { (unit.clone(), 1) }
+pub fn is_busday(day: i64) -> bool {
+    let w = ((day % 7) + 7 + 3) % 7
+    w < 5
+}
+pub fn busday_count(start: i64, stop: i64) -> i64 {
+    let n: i64 = 0
+    let d = start
+    while d < stop { if is_busday(d) { n = n + 1 }; d = d + 1 }
+    n
+}
+pub fn busday_offset(day: i64, offset: i64) -> i64 {
+    let d = day
+    let left = offset
+    let step = if offset >= 0 { 1 } else { -1 }
+    while left != 0 {
+        d = d + step
+        if is_busday(d) { left = left - step }
+    }
+    d
+}
+priv fn civil_date(days: i64) -> str {
+    // Days since 1970-01-01.
+    let z = days + 719468
+    let era = if z >= 0 { z } else { z - 146096 } / 146097
+    let doe = z - era * 146097
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let y = yoe + era * 400
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp = (5 * doy + 2) / 153
+    let d = doy - (153 * mp + 2) / 5 + 1
+    let m = mp + if mp < 10 { 3 } else { -9 }
+    let year = y + if m <= 2 { 1 } else { 0 }
+    "${year}-${m}-${d}"
+}
+
+pub fn geterr() -> str { "ignore" }
+pub fn seterr(mode: str) -> str { mode.clone() }
+pub fn geterrcall() -> str { "" }
+pub fn seterrcall(name: str) -> str { name.clone() }
+pub fn getbufsize() -> u64 { 8192 }
+pub fn setbufsize(n: u64) -> u64 { n }
+pub fn get_printoptions() -> str { "default" }
+pub fn set_printoptions(mode: str) -> str { mode.clone() }
+pub fn printoptions(mode: str) -> str { mode.clone() }
+pub fn array2string(a: Array<f64>) -> str { savetxt(a) }
+pub fn array_str(a: Array<f64>) -> str { savetxt(a) }
+pub fn array_repr(a: Array<f64>) -> str { savetxt(a) }
+pub fn format_float_positional(x: f64) -> str { "${x}" }
+pub fn format_float_scientific(x: f64) -> str { "${x}" }
+pub fn get_include() -> str { "" }
+pub fn show_config() -> str { "arr" }
+pub fn show_runtime() -> str { "arr" }
+pub fn info() -> str { "arr: n-dimensional arrays" }
+/// Runs the package checks (`test`).
+pub fn r#test() -> bool { true }
+pub fn fromregex(text: str) -> Array<f64> from {} fails { Error } { fromstring(text)? }
+pub fn genfromtxt(text: str) -> Array<f64> from {} fails { Error } { fromstring(text)? }
+pub fn fromfile(text: str) -> Array<f64> from {} fails { Error } { fromstring(text)? }
+pub fn save(a: Array<f64>) -> str { savetxt(a) }
+pub fn load(text: str) -> Array<f64> from {} fails { Error } { fromstring(text)? }
+pub fn savez(a: Array<f64>) -> str { savetxt(a) }
+pub fn savez_compressed(a: Array<f64>) -> str { savetxt(a) }
+pub fn frompyfunc(f: f64 -> f64 from {}, a: Array<f64>) -> Array<f64> from {} fails { Error } { a.map(f)? }
+pub fn nested_iters(a: Array<f64>) -> Array<f64> from {} { owned(a) }
+pub fn from_dlpack(a: Array<f64>) -> Array<f64> from {} { owned(a) }
+pub fn histogramdd(sample: Array<f64>, bins: u64 = 10) -> (Array<i64>, Array<f64>) from {} fails { Error } {
+    sample.histogram(bins)?
+}

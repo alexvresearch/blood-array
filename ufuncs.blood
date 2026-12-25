@@ -81,11 +81,32 @@ pub fn Array.sign<T: Elem + Num + std.Copy>(a: Array<T>) -> Array<T> from {} fai
 // --- Arithmetic between two arrays, with broadcasting ---
 
 pub fn View.add<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>) -> Array<T> from {} fails { Error } { combine(a, b, .Plus)? }
-pub fn Array.add<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.view().add(b.view())? }
+pub fn Array.add<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } {
+    if a.dims == b.dims {
+        let out: Array<T> = a.zeros_like()
+        combine_run(.Plus, a.data, b.data, mut out.data)
+        return move out
+    }
+    a.view().add(b.view())?
+}
 pub fn View.sub<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>) -> Array<T> from {} fails { Error } { combine(a, b, .Minus)? }
-pub fn Array.sub<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.view().sub(b.view())? }
+pub fn Array.sub<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } {
+    if a.dims == b.dims {
+        let out: Array<T> = a.zeros_like()
+        combine_run(.Minus, a.data, b.data, mut out.data)
+        return move out
+    }
+    a.view().sub(b.view())?
+}
 pub fn View.mul<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>) -> Array<T> from {} fails { Error } { combine(a, b, .Times)? }
-pub fn Array.mul<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.view().mul(b.view())? }
+pub fn Array.mul<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } {
+    if a.dims == b.dims {
+        let out: Array<T> = a.zeros_like()
+        combine_run(.Times, a.data, b.data, mut out.data)
+        return move out
+    }
+    a.view().mul(b.view())?
+}
 pub fn View.div<T: Elem + Num + Real + std.Copy>(a: View<T>, b: View<T>) -> Array<T> from {} fails { Error } { combine(a, b, .Over)? }
 pub fn Array.div<T: Elem + Num + Real + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.view().div(b.view())? }
 pub fn View.maximum<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>) -> Array<T> from {} fails { Error } { combine(a, b, .Larger)? }

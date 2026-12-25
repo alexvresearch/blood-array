@@ -1,0 +1,182 @@
+/// Discrete Fourier transforms, named as in `numpy.fft`.
+namespace arr
+
+priv fn is_pow2(n: u64) -> bool { n > 0 && (n & (n - 1)) == 0 }
+
+priv fn bit_reverse(mut a: Vec<Complex>) {
+    let n = a.len()
+    let j: u64 = 0
+    for i in 1..n {
+        let bit = n >> 1
+        while (j & bit) != 0 { j = j ^ bit; bit = bit >> 1 }
+        j = j ^ bit
+        if i < j { let t = a[i]; a[i] = a[j]; a[j] = t }
+    }
+}
+
+priv fn fft_radix2(move src: Vec<Complex>, inverse: bool) -> Vec<Complex> {
+    let a = move src
+    let n = a.len()
+    bit_reverse(mut a)
+    let sign = if inverse { 1.0 } else { -1.0 }
+    let len: u64 = 2
+    while len <= n {
+        let ang = sign * 2.0 * std.f64.PI / len.to_f64()
+        let wlen = Complex { re: ang.cos(), im: ang.sin() }
+        let start: u64 = 0
+        while start < n {
+            let w = Complex.one()
+            for k in 0..len / 2 {
+                let u = a[start + k]
+                let v = Complex.times(a[start + k + len / 2], w)
+                a[start + k] = Complex.plus(u, v)
+                a[start + k + len / 2] = Complex.minus(u, v)
+                w = Complex.times(w, wlen)
+            }
+            start = start + len
+        }
+        len = len << 1
+    }
+    move a
+}
+
+priv fn dft(input: [Complex], inverse: bool) -> Vec<Complex> {
+    let n = input.len()
+    let sign = if inverse { 1.0 } else { -1.0 }
+    let out: Vec<Complex> = []
+    for k in 0..n {
+        let acc = Complex.zero()
+        for j in 0..n {
+            let ang = sign * 2.0 * std.f64.PI * (k * j).to_f64() / n.to_f64()
+            acc = Complex.plus(acc, Complex.times(input[j], Complex { re: ang.cos(), im: ang.sin() }))
+        }
+        out.push(acc)
+    }
+    move out
+}
+
+priv fn fft_1d(input: [Complex], inverse: bool) -> Vec<Complex> {
+    let n = input.len()
+    if n <= 1 { return input.to_vec() }
+    if is_pow2(n) { return fft_radix2(input.to_vec(), inverse) }
+    dft(input, inverse)
+}
+
+priv fn scale_inv(move src: Vec<Complex>) -> Vec<Complex> {
+    let a = move src
+    let n = a.len().to_f64()
+    if n == 0.0 { return move a }
+    for i in 0..a.len() { a[i] = Complex { re: a[i].re / n, im: a[i].im / n } }
+    move a
+}
+
+/// 1-D FFT of a complex vector, or of the last axis when `a` is longer.
+pub fn fft(a: Array<Complex>) -> Array<Complex> from {} fails { Error } {
+    if a.dims.len() <= 1 {
+        let n = a.data.len()
+        return from_vec(fft_1d(a.data, false), a.dims)?
+    }
+    fftn(a)?
+}
+pub fn ifft(a: Array<Complex>) -> Array<Complex> from {} fails { Error } {
+    if a.dims.len() <= 1 {
+        let n = a.data.len()
+        return from_vec(scale_inv(fft_1d(a.data, true)), a.dims)?
+    }
+    ifftn(a)?
+}
+pub fn rfft(a: Array<f64>) -> Array<Complex> from {} fails { Error } {
+    let n = a.data.len()
+    let z: Vec<Complex> = [Complex { re: x, im: 0.0 } for x in a.data]
+    let full = fft_1d(z, false)
+    let m = n / 2 + 1
+    from_vec(full[0..m].to_vec(), [m])?
+}
+pub fn irfft(a: Array<Complex>, n: u64 = 0) -> Array<f64> from {} fails { Error } {
+    let length = if n == 0 { if a.data.is_empty() { 0 } else { 2 * (a.data.len() - 1) } } else { n }
+    if length == 0 { return from_vec([], [0])? }
+    let full: Vec<Complex> = Vec.filled(length, Complex.zero())
+    for i in 0..std.num.min(a.data.len(), length) { full[i] = a.data[i] }
+    for i in 1..length / 2 + (if length % 2 == 0 { 0 } else { 1 }) {
+        if i < a.data.len() && length - i < length { full[length - i] = Complex.conj(a.data[i]) }
+    }
+    let back = scale_inv(fft_1d(full, true))
+    from_vec([z.re for z in back], [length])?
+}
+
+priv fn fft_along(a: Array<Complex>, axis: i64, inverse: bool) -> Array<Complex> from {} fails { Error } {
+    a.view().map_lanes(axis, axis_length(a.view(), axis)?) { (xs: [Complex], mut out: [Complex]) -> () =>
+        let y = fft_1d(xs, inverse)
+        if inverse {
+            let n = y.len().to_f64()
+            for i in 0..y.len() { out[i] = Complex { re: y[i].re / n, im: y[i].im / n } }
+        } else {
+            for i in 0..y.len() { out[i] = y[i] }
+        }
+    }?
+}
+
+pub fn fftn(a: Array<Complex>) -> Array<Complex> from {} fails { Error } {
+    let out = Array { data: [z.own() for z in a.data], dims: a.dims.clone() }
+    for k in 0..out.dims.len() { out = fft_along(out, k.to_i64(), false)? }
+    move out
+}
+pub fn ifftn(a: Array<Complex>) -> Array<Complex> from {} fails { Error } {
+    let out = Array { data: [z.own() for z in a.data], dims: a.dims.clone() }
+    for k in 0..out.dims.len() { out = fft_along(out, k.to_i64(), true)? }
+    move out
+}
+pub fn fft2(a: Array<Complex>) -> Array<Complex> from {} fails { Error } {
+    if a.dims.len() < 2 { fail Error.BadAxis { axis: 1, ndim: a.dims.len() } }
+    fft_along(fft_along(a, -1, false)?, -2, false)?
+}
+pub fn ifft2(a: Array<Complex>) -> Array<Complex> from {} fails { Error } {
+    if a.dims.len() < 2 { fail Error.BadAxis { axis: 1, ndim: a.dims.len() } }
+    fft_along(fft_along(a, -1, true)?, -2, true)?
+}
+pub fn rfft2(a: Array<f64>) -> Array<Complex> from {} fails { Error } { fft2(as_complex(a)?)? }
+pub fn irfft2(a: Array<Complex>, s: [u64] = []) -> Array<f64> from {} fails { Error } {
+    let back = ifft2(a)?
+    let re = back.real()?
+    if s.is_empty() { re } else { re.view().broadcast_to(s)?.to_array()? }
+}
+pub fn rfftn(a: Array<f64>) -> Array<Complex> from {} fails { Error } { fftn(as_complex(a)?)? }
+pub fn irfftn(a: Array<Complex>) -> Array<f64> from {} fails { Error } { ifftn(a)?.real()? }
+
+pub fn fftshift(a: Array<Complex>) -> Array<Complex> from {} fails { Error } {
+    let out = Array { data: [z.own() for z in a.data], dims: a.dims.clone() }
+    for k in 0..a.dims.len() {
+        let n = a.dims[k]
+        out = out.view().roll((n / 2).to_i64(), k.to_i64())?
+    }
+    move out
+}
+pub fn ifftshift(a: Array<Complex>) -> Array<Complex> from {} fails { Error } {
+    let out = Array { data: [z.own() for z in a.data], dims: a.dims.clone() }
+    for k in 0..a.dims.len() {
+        let n = a.dims[k]
+        out = out.view().roll(-((n / 2).to_i64()), k.to_i64())?
+    }
+    move out
+}
+pub fn fftfreq(n: u64, d: f64 = 1.0) -> Array<f64> from {} fails { Error } {
+    if d == 0.0 { fail Error.BadArgument { name: "d" } }
+    let out: Vec<f64> = []
+    let half = (n + 1) / 2
+    for i in 0..half { out.push(i.to_f64() / (n.to_f64() * d)) }
+    for i in half..n { out.push((i.to_f64() - n.to_f64()) / (n.to_f64() * d)) }
+    from_vec(move out, [n])?
+}
+pub fn rfftfreq(n: u64, d: f64 = 1.0) -> Array<f64> from {} fails { Error } {
+    if d == 0.0 { fail Error.BadArgument { name: "d" } }
+    let m = n / 2 + 1
+    from_vec([i.to_f64() / (n.to_f64() * d) for i in 0..m], [m])?
+}
+pub fn hfft(a: Array<Complex>, n: u64 = 0) -> Array<f64> from {} fails { Error } {
+    irfft(a.conj()?, n)?
+}
+pub fn ihfft(a: Array<f64>, n: u64 = 0) -> Array<Complex> from {} fails { Error } {
+    let length = if n == 0 { a.data.len() } else { n }
+    let x = if a.data.len() == length { Array { data: [v.own() for v in a.data], dims: a.dims.clone() } } else { a.view().broadcast_to([length])?.to_array()? }
+    rfft(x)?.conj()?
+}
