@@ -1,0 +1,6 @@
+/// `arr`: n-dimensional arrays that follow NumPy: views, broadcasting, statistics and linear algebra.
+Package {
+    name: "arr"
+    version: "0.2.0"
+    deps: [Dep { name: "blas", source: .Blood }]
+}
