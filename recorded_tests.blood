@@ -213,5 +213,12 @@ test "recorded newer reductions and generators match NumPy" {
     assert near_f(triu(a)?.values(), [1.0f64, 2.0, 3.0, 0.0, 5.0, 6.0], 1e-12)
     assert near_f(eye(2)?.values(), [1.0f64, 0.0, 0.0, 1.0], 1e-12)
     assert near_f(rot90(a)?.values(), [3.0f64, 6.0, 2.0, 5.0, 1.0, 4.0], 1e-12)
+    let u = from_vec<f64>([1.0, 2.0, 3.0], [3])?
+    let v = from_vec<f64>([4.0, 5.0, 6.0], [3])?
+    assert close64(vdot(u, v)?, 32.0, 1e-12)
+    assert close64(inner(u, v)?.values()[0], 32.0, 1e-12)
+    let ka = from_vec<f64>([1.0, 2.0, 3.0, 4.0], [2, 2])?
+    let kb = from_vec<f64>([0.0, 5.0, 6.0, 7.0], [2, 2])?
+    assert near_f(kron(ka, kb)?.values(), [0.0f64, 5.0, 0.0, 10.0, 6.0, 7.0, 12.0, 14.0, 0.0, 15.0, 0.0, 20.0, 18.0, 21.0, 24.0, 28.0], 1e-12)
 }
 
