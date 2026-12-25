@@ -217,9 +217,51 @@ priv fn merge_run<T: Elem + Num + std.Copy>(op: Op, p: [T], mut into: [T]) {
     let n = into.len()
     let a = p[0..n]
     match op {
-        .Plus => for j in 0..n { into[j] = into[j].plus(a[j]) },
-        .Minus => for j in 0..n { into[j] = into[j].minus(a[j]) },
-        .Times => for j in 0..n { into[j] = into[j].times(a[j]) },
+        .Plus => {
+            let j: u64 = 0
+            while j + 8 <= n {
+                into[j] = into[j].plus(a[j])
+                into[j + 1] = into[j + 1].plus(a[j + 1])
+                into[j + 2] = into[j + 2].plus(a[j + 2])
+                into[j + 3] = into[j + 3].plus(a[j + 3])
+                into[j + 4] = into[j + 4].plus(a[j + 4])
+                into[j + 5] = into[j + 5].plus(a[j + 5])
+                into[j + 6] = into[j + 6].plus(a[j + 6])
+                into[j + 7] = into[j + 7].plus(a[j + 7])
+                j = j + 8
+            }
+            while j < n { into[j] = into[j].plus(a[j]); j = j + 1 }
+        },
+        .Minus => {
+            let j: u64 = 0
+            while j + 8 <= n {
+                into[j] = into[j].minus(a[j])
+                into[j + 1] = into[j + 1].minus(a[j + 1])
+                into[j + 2] = into[j + 2].minus(a[j + 2])
+                into[j + 3] = into[j + 3].minus(a[j + 3])
+                into[j + 4] = into[j + 4].minus(a[j + 4])
+                into[j + 5] = into[j + 5].minus(a[j + 5])
+                into[j + 6] = into[j + 6].minus(a[j + 6])
+                into[j + 7] = into[j + 7].minus(a[j + 7])
+                j = j + 8
+            }
+            while j < n { into[j] = into[j].minus(a[j]); j = j + 1 }
+        },
+        .Times => {
+            let j: u64 = 0
+            while j + 8 <= n {
+                into[j] = into[j].times(a[j])
+                into[j + 1] = into[j + 1].times(a[j + 1])
+                into[j + 2] = into[j + 2].times(a[j + 2])
+                into[j + 3] = into[j + 3].times(a[j + 3])
+                into[j + 4] = into[j + 4].times(a[j + 4])
+                into[j + 5] = into[j + 5].times(a[j + 5])
+                into[j + 6] = into[j + 6].times(a[j + 6])
+                into[j + 7] = into[j + 7].times(a[j + 7])
+                j = j + 8
+            }
+            while j < n { into[j] = into[j].times(a[j]); j = j + 1 }
+        },
         .Over => for j in 0..n { into[j] = into[j].over(a[j]) },
         .Larger => for j in 0..n { into[j] = into[j].larger(a[j]) },
         .Smaller => for j in 0..n { into[j] = into[j].smaller(a[j]) },
@@ -269,34 +311,44 @@ priv fn combine_transposed<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>, op:
     let rows = a.dims[0]
     let cols = a.dims[1]
     let total = count(a.dims)?
-    let out: Vec<T> = Vec.with_capacity(total)
-    let a_row = stride_u(a.strides[0])
+    let out = Elem.copy_run<T>(a.data[a.offset..a.offset + total])
     let b_col = stride_u(b.strides[1])
     let b_step = stride_u(b.strides[0])
     match op {
         .Plus => for i in 0..rows {
-            let arow = a.offset + i * a_row
-            for j in 0..cols { out.push(a.data[arow + j].plus(b.data[b.offset + i * b_step + j * b_col])) }
+            let orow = i * cols
+            let j: u64 = 0
+            while j + 4 <= cols {
+                out[orow + j] = out[orow + j].plus(b.data[b.offset + i * b_step + j * b_col])
+                out[orow + j + 1] = out[orow + j + 1].plus(b.data[b.offset + i * b_step + (j + 1) * b_col])
+                out[orow + j + 2] = out[orow + j + 2].plus(b.data[b.offset + i * b_step + (j + 2) * b_col])
+                out[orow + j + 3] = out[orow + j + 3].plus(b.data[b.offset + i * b_step + (j + 3) * b_col])
+                j = j + 4
+            }
+            while j < cols {
+                out[orow + j] = out[orow + j].plus(b.data[b.offset + i * b_step + j * b_col])
+                j = j + 1
+            }
         },
         .Minus => for i in 0..rows {
-            let arow = a.offset + i * a_row
-            for j in 0..cols { out.push(a.data[arow + j].minus(b.data[b.offset + i * b_step + j * b_col])) }
+            let orow = i * cols
+            for j in 0..cols { out[orow + j] = out[orow + j].minus(b.data[b.offset + i * b_step + j * b_col]) }
         },
         .Times => for i in 0..rows {
-            let arow = a.offset + i * a_row
-            for j in 0..cols { out.push(a.data[arow + j].times(b.data[b.offset + i * b_step + j * b_col])) }
+            let orow = i * cols
+            for j in 0..cols { out[orow + j] = out[orow + j].times(b.data[b.offset + i * b_step + j * b_col]) }
         },
         .Over => for i in 0..rows {
-            let arow = a.offset + i * a_row
-            for j in 0..cols { out.push(a.data[arow + j].over(b.data[b.offset + i * b_step + j * b_col])) }
+            let orow = i * cols
+            for j in 0..cols { out[orow + j] = out[orow + j].over(b.data[b.offset + i * b_step + j * b_col]) }
         },
         .Larger => for i in 0..rows {
-            let arow = a.offset + i * a_row
-            for j in 0..cols { out.push(a.data[arow + j].larger(b.data[b.offset + i * b_step + j * b_col])) }
+            let orow = i * cols
+            for j in 0..cols { out[orow + j] = out[orow + j].larger(b.data[b.offset + i * b_step + j * b_col]) }
         },
         .Smaller => for i in 0..rows {
-            let arow = a.offset + i * a_row
-            for j in 0..cols { out.push(a.data[arow + j].smaller(b.data[b.offset + i * b_step + j * b_col])) }
+            let orow = i * cols
+            for j in 0..cols { out[orow + j] = out[orow + j].smaller(b.data[b.offset + i * b_step + j * b_col]) }
         },
     }
     Array { data: move out, dims: a.dims.clone() }
@@ -306,35 +358,45 @@ priv fn combine_transposed<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>, op:
 priv fn combine_left_transposed<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>, op: Op) -> Array<T> from {} fails { Error } {
     let rows = a.dims[0]
     let cols = a.dims[1]
-    let total = count(a.dims)?
-    let out: Vec<T> = Vec.with_capacity(total)
-    let b_row = stride_u(b.strides[0])
+    let total = count(b.dims)?
+    let out = Elem.copy_run<T>(b.data[b.offset..b.offset + total])
     let a_col = stride_u(a.strides[1])
     let a_step = stride_u(a.strides[0])
     match op {
         .Plus => for i in 0..rows {
-            let brow = b.offset + i * b_row
-            for j in 0..cols { out.push(a.data[a.offset + i * a_step + j * a_col].plus(b.data[brow + j])) }
+            let orow = i * cols
+            let j: u64 = 0
+            while j + 4 <= cols {
+                out[orow + j] = a.data[a.offset + i * a_step + j * a_col].plus(out[orow + j])
+                out[orow + j + 1] = a.data[a.offset + i * a_step + (j + 1) * a_col].plus(out[orow + j + 1])
+                out[orow + j + 2] = a.data[a.offset + i * a_step + (j + 2) * a_col].plus(out[orow + j + 2])
+                out[orow + j + 3] = a.data[a.offset + i * a_step + (j + 3) * a_col].plus(out[orow + j + 3])
+                j = j + 4
+            }
+            while j < cols {
+                out[orow + j] = a.data[a.offset + i * a_step + j * a_col].plus(out[orow + j])
+                j = j + 1
+            }
         },
         .Minus => for i in 0..rows {
-            let brow = b.offset + i * b_row
-            for j in 0..cols { out.push(a.data[a.offset + i * a_step + j * a_col].minus(b.data[brow + j])) }
+            let orow = i * cols
+            for j in 0..cols { out[orow + j] = a.data[a.offset + i * a_step + j * a_col].minus(out[orow + j]) }
         },
         .Times => for i in 0..rows {
-            let brow = b.offset + i * b_row
-            for j in 0..cols { out.push(a.data[a.offset + i * a_step + j * a_col].times(b.data[brow + j])) }
+            let orow = i * cols
+            for j in 0..cols { out[orow + j] = a.data[a.offset + i * a_step + j * a_col].times(out[orow + j]) }
         },
         .Over => for i in 0..rows {
-            let brow = b.offset + i * b_row
-            for j in 0..cols { out.push(a.data[a.offset + i * a_step + j * a_col].over(b.data[brow + j])) }
+            let orow = i * cols
+            for j in 0..cols { out[orow + j] = a.data[a.offset + i * a_step + j * a_col].over(out[orow + j]) }
         },
         .Larger => for i in 0..rows {
-            let brow = b.offset + i * b_row
-            for j in 0..cols { out.push(a.data[a.offset + i * a_step + j * a_col].larger(b.data[brow + j])) }
+            let orow = i * cols
+            for j in 0..cols { out[orow + j] = a.data[a.offset + i * a_step + j * a_col].larger(out[orow + j]) }
         },
         .Smaller => for i in 0..rows {
-            let brow = b.offset + i * b_row
-            for j in 0..cols { out.push(a.data[a.offset + i * a_step + j * a_col].smaller(b.data[brow + j])) }
+            let orow = i * cols
+            for j in 0..cols { out[orow + j] = a.data[a.offset + i * a_step + j * a_col].smaller(out[orow + j]) }
         },
     }
     Array { data: move out, dims: a.dims.clone() }
@@ -349,13 +411,15 @@ priv fn combine_row_broadcast<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>, 
     let rows = a.dims[0]
     let cols = a.dims[1]
     let total = count(a.dims)?
-    let out: Vec<T> = Vec.filled(total, Elem.zero<T>())
-    let a_row = stride_u(a.strides[0])
+    let left = a.data[a.offset..a.offset + total]
     let row = b.data[b.offset..b.offset + cols]
+    if op is .Plus {
+        return Array { data: Num.zip_row_add<T>(left, row, cols), dims: a.dims.clone() }
+    }
+    let out = Elem.copy_run<T>(left)
     for i in 0..rows {
-        let arow = a.offset + i * a_row
         let orow = i * cols
-        combine_run(op, a.data[arow..arow + cols], row, mut out.slice_mut(orow, orow + cols))
+        merge_run(op, row, mut out.slice_mut(orow, orow + cols))
     }
     Array { data: move out, dims: a.dims.clone() }
 }
@@ -365,9 +429,12 @@ priv fn combine_row_broadcast_left<T: Elem + Num + std.Copy>(a: View<T>, b: View
     let rows = b.dims[0]
     let cols = b.dims[1]
     let total = count(b.dims)?
+    let row = a.data[a.offset..a.offset + cols]
+    if op is .Plus && dense_flat(b) {
+        return Array { data: Num.zip_row_add<T>(b.data[b.offset..b.offset + total], row, cols), dims: b.dims.clone() }
+    }
     let out: Vec<T> = Vec.filled(total, Elem.zero<T>())
     let b_row = stride_u(b.strides[0])
-    let row = a.data[a.offset..a.offset + cols]
     for i in 0..rows {
         let brow = b.offset + i * b_row
         let orow = i * cols
@@ -380,9 +447,18 @@ priv fn combine_row_broadcast_left<T: Elem + Num + std.Copy>(a: View<T>, b: View
 priv fn combine<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>, op: Op) -> Array<T> from {} fails { Error } {
     if a.dims == b.dims && dense_flat(a) && dense_flat(b) {
         let total = count(a.dims)?
-        let out: Vec<T> = Vec.filled(total, Elem.zero<T>())
-        combine_run(op, a.data[a.offset..a.offset + total], b.data[b.offset..b.offset + total], mut out.slice_mut(0, total))
-        return Array { data: move out, dims: a.dims.clone() }
+        let left = a.data[a.offset..a.offset + total]
+        let right = b.data[b.offset..b.offset + total]
+        match op {
+            .Plus => return Array { data: Num.zip_add<T>(left, right), dims: a.dims.clone() },
+            .Minus => return Array { data: Num.zip_sub<T>(left, right), dims: a.dims.clone() },
+            .Times => return Array { data: Num.zip_mul<T>(left, right), dims: a.dims.clone() },
+            _ => {
+                let out = Elem.copy_run<T>(left)
+                merge_run(op, right, mut out)
+                return Array { data: move out, dims: a.dims.clone() }
+            },
+        }
     }
     if a.dims == b.dims && dense_rows(a) && dense_cols(b) {
         return combine_transposed(a, b, op)?

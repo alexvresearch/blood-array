@@ -143,16 +143,16 @@ pub fn irfft2(a: Array<Complex>, s: [u64] = []) -> Array<f64> from {} fails { Er
 pub fn rfftn(a: Array<f64>) -> Array<Complex> from {} fails { Error } { fftn(as_complex(a)?)? }
 pub fn irfftn(a: Array<Complex>) -> Array<f64> from {} fails { Error } { ifftn(a)?.real()? }
 
-pub fn fftshift(a: Array<Complex>) -> Array<Complex> from {} fails { Error } {
-    let out = Array { data: [z.own() for z in a.data], dims: a.dims.clone() }
+pub fn fftshift<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } {
+    let out = Array { data: Elem.copy_run<T>(a.data.view_of()), dims: a.dims.clone() }
     for k in 0..a.dims.len() {
         let n = a.dims[k]
         out = out.view().roll((n / 2).to_i64(), k.to_i64())?
     }
     move out
 }
-pub fn ifftshift(a: Array<Complex>) -> Array<Complex> from {} fails { Error } {
-    let out = Array { data: [z.own() for z in a.data], dims: a.dims.clone() }
+pub fn ifftshift<T: Elem + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } {
+    let out = Array { data: Elem.copy_run<T>(a.data.view_of()), dims: a.dims.clone() }
     for k in 0..a.dims.len() {
         let n = a.dims[k]
         out = out.view().roll(-((n / 2).to_i64()), k.to_i64())?

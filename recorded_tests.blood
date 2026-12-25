@@ -153,3 +153,65 @@ test "recorded remaining new names match NumPy" {
     assert near_f(gradient(from_vec<f64>([1.0, 2.0, 4.0, 7.0, 11.0], [5])?)?.values(), [1.0f64, 1.5, 2.5, 3.5, 4.0], 1e-12)
 }
 
+test "recorded add scale max and transposed add match NumPy" {
+    let a = from_vec<f64>([1.0, 2.0, 3.0, 4.0], [2, 2])?
+    let b = from_vec<f64>([5.0, 6.0, 7.0, 8.0], [2, 2])?
+    let row = from_vec<f64>([10.0, 20.0], [2])?
+    assert near_f(a.add(b)?.values(), [6.0f64, 8.0, 10.0, 12.0], 1e-12)
+    assert near_f(a.add(row)?.values(), [11.0f64, 22.0, 13.0, 24.0], 1e-12)
+    assert near_f(a.scale(1.5)?.values(), [1.5f64, 3.0, 4.5, 6.0], 1e-12)
+    assert near_f(a.view().add(b.view().transpose())?.values(), [6.0f64, 9.0, 9.0, 12.0], 1e-12)
+    assert a.max()? == 4.0 && a.min()? == 1.0
+    let with_nan = from_vec<f64>([1.0, std.f64.NAN, 3.0, -2.0], [4])?
+    assert with_nan.max()? != with_nan.max()? && with_nan.min()? != with_nan.min()?
+    let ints = from_vec<i64>([3, -1, 8, 2], [4])?
+    assert ints.max()? == 8 && ints.min()? == -1
+    assert ints.add(from_vec<i64>([1, 2, 3, 4], [4])?)?.values() == [4i64, 1, 11, 6]
+}
+
+test "recorded newer reductions and generators match NumPy" {
+    let a = from_vec<f64>([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], [2, 3])?
+    assert near_f(a.sum_axis(0)?.values(), [5.0f64, 7.0, 9.0], 1e-12)
+    assert near_f(a.mean_axis(1)?.values(), [2.0f64, 5.0], 1e-12)
+    assert close64(a.mean()?, 3.5, 1e-12)
+    assert close64(median(a), 3.5, 1e-12)
+    assert close64(percentile(a, 50.0)?, 3.5, 1e-12)
+    assert near_f(linspace(0.0, 1.0, 5).values(), [0.0f64, 0.25, 0.5, 0.75, 1.0], 1e-12)
+    assert near_f(arange_step(0.0, 1.0, 0.25)?.values(), [0.0f64, 0.25, 0.5, 0.75], 1e-12)
+    assert near_f(geomspace(1.0, 8.0, 4)?.values(), [1.0f64, 2.0, 4.0, 8.0], 1e-12)
+    let g = default_rng(7)
+    let u = g.uniform(-1.0, 1.0, [8])?
+    assert u.min()? >= -1.0 && u.max()? < 1.0
+    let p = g.poisson(3.0, [64])?
+    assert p.min()? >= 0
+    let bnl = g.binomial(10, 0.3, [32])?
+    assert bnl.min()? >= 0 && bnl.max()? <= 10
+    let z = complex_array(from_vec<f64>([1.0, 0.0], [2])?, from_vec<f64>([0.0, 1.0], [2])?)?
+    assert near_c(z.csqrt()?.values(), [Complex { re: 1.0, im: 0.0 }, Complex { re: 0.7071067811865476, im: 0.7071067811865476 }], 1e-12)
+    assert near_c(ifftshift(fftshift(z)?)?.values(), z.values(), 1e-12)
+    assert close64(var(a), 2.9166666666666665, 1e-12)
+    assert close64(std(a), 1.707825127659933, 1e-12)
+    assert argmax(a)? == 5 && a.argmin()? == 0
+    assert close64(ptp(a)?, 5.0, 1e-12)
+    assert close64(a.prod(), 720.0, 1e-12)
+    assert near_f(cumsum(a)?.values(), [1.0f64, 2.0, 3.0, 5.0, 7.0, 9.0], 1e-12)
+    assert near_f(fftshift(arange(6))?.values(), [3.0f64, 4.0, 5.0, 0.0, 1.0, 2.0], 1e-12)
+    assert near_f(ifftshift(arange(6))?.values(), [3.0f64, 4.0, 5.0, 0.0, 1.0, 2.0], 1e-12)
+    assert near_f(a.sub(from_vec<f64>([1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [2, 3])?)?.values(), [0.0f64, 1.0, 2.0, 3.0, 4.0, 5.0], 1e-12)
+    assert near_f(a.mul(from_vec<f64>([2.0, 2.0, 2.0, 2.0, 2.0, 2.0], [2, 3])?)?.values(), [2.0f64, 4.0, 6.0, 8.0, 10.0, 12.0], 1e-12)
+    assert near_f(from_vec<f64>([1.0, 2.0, 3.0], [3])?.add(a)?.values(), [2.0f64, 4.0, 6.0, 5.0, 7.0, 9.0], 1e-12)
+    assert near_f(logspace(0.0, 2.0, 3).values(), [1.0f64, 10.0, 100.0], 1e-12)
+    assert near_f(flip(a, 0)?.values(), [4.0f64, 5.0, 6.0, 1.0, 2.0, 3.0], 1e-12)
+    assert near_f(fliplr(a)?.values(), [3.0f64, 2.0, 1.0, 6.0, 5.0, 4.0], 1e-12)
+    assert near_f(diag(a)?.values(), [1.0f64, 5.0], 1e-12)
+    assert close64(trace(a)?, 6.0, 1e-12)
+    assert near_f(outer(from_vec<f64>([1.0, 2.0], [2])?, from_vec<f64>([3.0, 4.0], [2])?)?.values(), [3.0f64, 4.0, 6.0, 8.0], 1e-12)
+    let with_nan = from_vec<f64>([1.0, std.f64.NAN, 3.0], [3])?
+    assert close64(nanmean(with_nan), 2.0, 1e-12)
+    assert close64(nansum(with_nan), 4.0, 1e-12)
+    assert close64(quantile(a, 0.25)?, 2.25, 1e-12)
+    assert near_f(triu(a)?.values(), [1.0f64, 2.0, 3.0, 0.0, 5.0, 6.0], 1e-12)
+    assert near_f(eye(2)?.values(), [1.0f64, 0.0, 0.0, 1.0], 1e-12)
+    assert near_f(rot90(a)?.values(), [3.0f64, 6.0, 2.0, 5.0, 1.0, 4.0], 1e-12)
+}
+

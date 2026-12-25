@@ -83,27 +83,21 @@ pub fn Array.sign<T: Elem + Num + std.Copy>(a: Array<T>) -> Array<T> from {} fai
 pub fn View.add<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>) -> Array<T> from {} fails { Error } { combine(a, b, .Plus)? }
 pub fn Array.add<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } {
     if a.dims == b.dims {
-        let data: Vec<T> = Vec.with_capacity(a.data.len())
-        for i in 0..a.data.len() { data.push(a.data[i].plus(b.data[i])) }
-        return Array { data: move data, dims: a.dims.clone() }
+        return Array { data: Num.zip_add<T>(a.data, b.data), dims: a.dims.clone() }
     }
     a.view().add(b.view())?
 }
 pub fn View.sub<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>) -> Array<T> from {} fails { Error } { combine(a, b, .Minus)? }
 pub fn Array.sub<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } {
     if a.dims == b.dims {
-        let out: Array<T> = a.zeros_like()
-        combine_run(.Minus, a.data, b.data, mut out.data)
-        return move out
+        return Array { data: Num.zip_sub<T>(a.data, b.data), dims: a.dims.clone() }
     }
     a.view().sub(b.view())?
 }
 pub fn View.mul<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>) -> Array<T> from {} fails { Error } { combine(a, b, .Times)? }
 pub fn Array.mul<T: Elem + Num + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } {
     if a.dims == b.dims {
-        let out: Array<T> = a.zeros_like()
-        combine_run(.Times, a.data, b.data, mut out.data)
-        return move out
+        return Array { data: Num.zip_mul<T>(a.data, b.data), dims: a.dims.clone() }
     }
     a.view().mul(b.view())?
 }
@@ -125,13 +119,16 @@ pub fn View.arctan2<T: Elem + Num + Real + std.Copy>(a: View<T>, b: View<T>) -> 
 pub fn Array.arctan2<T: Elem + Num + Real + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {} fails { Error } { a.view().arctan2(b.view())? }
 
 priv fn Array.merge_scalar<T: Elem + Num + std.Copy>(a: Array<T>, k: T, op: Op) -> Array<T> from {} {
-    let data: Vec<T> = Vec.with_capacity(a.data.len())
     match op {
-        .Times => for i in 0..a.data.len() { data.push(a.data[i].times(k)) },
-        .Plus => for i in 0..a.data.len() { data.push(a.data[i].plus(k)) },
-        _ => for i in 0..a.data.len() { data.push(apply_op(op, a.data[i], k)) },
+        .Times => Array { data: Num.map_times<T>(a.data, k), dims: a.dims.clone() },
+        .Plus => Array { data: Num.map_plus<T>(a.data, k), dims: a.dims.clone() },
+        _ => {
+            let data = Elem.copy_run<T>(a.data.view_of())
+            let n = data.len()
+            for i in 0..n { data[i] = apply_op(op, data[i], k) }
+            Array { data: move data, dims: a.dims.clone() }
+        },
     }
-    Array { data: move data, dims: a.dims.clone() }
 }
 /// Multiplies every element by `k`.
 pub fn Array.scale<T: Elem + Num + std.Copy>(a: Array<T>, k: T) -> Array<T> from {} fails { Error } { a.merge_scalar(k, .Times) }

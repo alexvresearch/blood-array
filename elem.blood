@@ -12,6 +12,8 @@ pub trait Elem {
     fn is_nan(a: Self) -> bool
     /// A copy that is known not to borrow from anything.
     fn own(a: Self) -> Self from {}
+    /// An owned copy of a run, used when a kernel writes a new array in place.
+    fn copy_run(xs: [Self]) -> Vec<Self> from {}
     fn to_float(a: Self) -> f64
     /// Rounds toward zero for integers; any nonzero value is `true`.
     fn of_float(x: f64) -> Self
@@ -27,6 +29,22 @@ pub trait Num {
     fn smaller(a: Self, b: Self) -> Self from {}
     /// Only used with `Real` types; whole numbers give 0.
     fn over(a: Self, b: Self) -> Self from {}
+    /// Largest value in a non-empty run. NaN if any element is NaN.
+    fn max_all(xs: [Self]) -> Self from {}
+    /// Smallest value in a non-empty run. NaN if any element is NaN.
+    fn min_all(xs: [Self]) -> Self from {}
+    /// `xs[i] + ys[i]` into a new run.
+    fn zip_add(xs: [Self], ys: [Self]) -> Vec<Self>
+    /// `xs[i] - ys[i]` into a new run.
+    fn zip_sub(xs: [Self], ys: [Self]) -> Vec<Self>
+    /// `xs[i] * ys[i]` into a new run.
+    fn zip_mul(xs: [Self], ys: [Self]) -> Vec<Self>
+    /// `xs[i] * k` into a new run.
+    fn map_times(xs: [Self], k: Self) -> Vec<Self>
+    /// `xs[i] + k` into a new run.
+    fn map_plus(xs: [Self], k: Self) -> Vec<Self>
+    /// Adds a 1-D row across a contiguous 2-D run.
+    fn zip_row_add(xs: [Self], row: [Self], cols: u64) -> Vec<Self>
 }
 
 /// Floating-point element types: the ones that can be divided.
@@ -74,6 +92,7 @@ impl Elem for f64 {
     @inline(always) fn same(a: f64, b: f64) -> bool { a == b }
     @inline(always) fn is_nan(a: f64) -> bool { a != a }
     @inline(always) fn own(a: f64) -> f64 { a }
+    fn copy_run(xs: [f64]) -> Vec<f64> { xs.to_vec() }
     @inline(always) fn to_float(a: f64) -> f64 { a }
     @inline(always) fn of_float(x: f64) -> f64 { x }
 }
@@ -84,8 +103,92 @@ impl Num for f64 {
     @inline(always) fn larger(a: f64, b: f64) -> f64 { if a > b || a != a || (a == b && b.to_bits() >> 63 == 1) { a } else { b } }
     @inline(always) fn smaller(a: f64, b: f64) -> f64 { if a < b || a != a || (a == b && a.to_bits() >> 63 == 1) { a } else { b } }
     @inline(always) fn over(a: f64, b: f64) -> f64 { a / b }
+    fn max_all(xs: [f64]) -> f64 { max_all_f64(xs) }
+    fn min_all(xs: [f64]) -> f64 { min_all_f64(xs) }
+    fn zip_add(xs: [f64], ys: [f64]) -> Vec<f64> { zip_add_f64(xs, ys) }
+    fn zip_sub(xs: [f64], ys: [f64]) -> Vec<f64> { zip_sub_f64(xs, ys) }
+    fn zip_mul(xs: [f64], ys: [f64]) -> Vec<f64> { zip_mul_f64(xs, ys) }
+    fn map_times(xs: [f64], k: f64) -> Vec<f64> { map_times_f64(xs, k) }
+    fn map_plus(xs: [f64], k: f64) -> Vec<f64> { map_plus_f64(xs, k) }
+    fn zip_row_add(xs: [f64], row: [f64], cols: u64) -> Vec<f64> { zip_row_add_f64(xs, row, cols) }
 }
 impl Real for f64 { fn epsilon() -> f64 { 2.220446049250313e-16 } }
+
+priv fn max_all_f64(xs: [f64]) -> f64 {
+    let n = xs.len()
+    let seen = xs[0] != xs[0]
+    let m = xs[0]
+    if n >= 4 {
+        let acc = std.simd.f64x4.splat(xs[0])
+        let i: u64 = 0
+        while i + 4 <= n {
+            let v = std.simd.f64x4.load_slice(xs, i)
+            let a = std.simd.f64x4.lane(v, 0)
+            let b = std.simd.f64x4.lane(v, 1)
+            let c = std.simd.f64x4.lane(v, 2)
+            let d = std.simd.f64x4.lane(v, 3)
+            seen = seen || a != a || b != b || c != c || d != d
+            acc = std.simd.f64x4.max(acc, v)
+            i = i + 4
+        }
+        m = std.simd.f64x4.reduce_max(acc)
+        while i < n {
+            let x = xs[i]
+            seen = seen || x != x
+            if x > m { m = x }
+            i = i + 1
+        }
+    } else {
+        for j in 1..n {
+            let x = xs[j]
+            seen = seen || x != x
+            if x > m { m = x }
+        }
+    }
+    if seen { return std.f64.NAN }
+    if m == 0.0 && m.to_bits() >> 63 == 1 {
+        for x in xs { if x == 0.0 && x.to_bits() == 0 { return 0.0 } }
+    }
+    m
+}
+
+priv fn min_all_f64(xs: [f64]) -> f64 {
+    let n = xs.len()
+    let seen = xs[0] != xs[0]
+    let m = xs[0]
+    if n >= 4 {
+        let acc = std.simd.f64x4.splat(xs[0])
+        let i: u64 = 0
+        while i + 4 <= n {
+            let v = std.simd.f64x4.load_slice(xs, i)
+            let a = std.simd.f64x4.lane(v, 0)
+            let b = std.simd.f64x4.lane(v, 1)
+            let c = std.simd.f64x4.lane(v, 2)
+            let d = std.simd.f64x4.lane(v, 3)
+            seen = seen || a != a || b != b || c != c || d != d
+            acc = std.simd.f64x4.min(acc, v)
+            i = i + 4
+        }
+        m = std.simd.f64x4.reduce_min(acc)
+        while i < n {
+            let x = xs[i]
+            seen = seen || x != x
+            if x < m { m = x }
+            i = i + 1
+        }
+    } else {
+        for j in 1..n {
+            let x = xs[j]
+            seen = seen || x != x
+            if x < m { m = x }
+        }
+    }
+    if seen { return std.f64.NAN }
+    if m == 0.0 && m.to_bits() == 0 {
+        for x in xs { if x == 0.0 && x.to_bits() >> 63 == 1 { return -0.0 } }
+    }
+    m
+}
 
 impl Elem for f32 {
     fn zero() -> f32 { 0.0 }
@@ -96,6 +199,7 @@ impl Elem for f32 {
     @inline(always) fn same(a: f32, b: f32) -> bool { a == b }
     @inline(always) fn is_nan(a: f32) -> bool { a != a }
     @inline(always) fn own(a: f32) -> f32 { a }
+    fn copy_run(xs: [f32]) -> Vec<f32> { xs.to_vec() }
     @inline(always) fn to_float(a: f32) -> f64 { a.to_f64() }
     @inline(always) fn of_float(x: f64) -> f32 { x.to_f32() }
 }
@@ -106,8 +210,92 @@ impl Num for f32 {
     @inline(always) fn larger(a: f32, b: f32) -> f32 { if a > b || a != a || (a == b && b.to_bits() >> 31 == 1) { a } else { b } }
     @inline(always) fn smaller(a: f32, b: f32) -> f32 { if a < b || a != a || (a == b && a.to_bits() >> 31 == 1) { a } else { b } }
     @inline(always) fn over(a: f32, b: f32) -> f32 { a / b }
+    fn max_all(xs: [f32]) -> f32 { max_all_f32(xs) }
+    fn min_all(xs: [f32]) -> f32 { min_all_f32(xs) }
+    fn zip_add(xs: [f32], ys: [f32]) -> Vec<f32> { zip_add_f32(xs, ys) }
+    fn zip_sub(xs: [f32], ys: [f32]) -> Vec<f32> { zip_sub_f32(xs, ys) }
+    fn zip_mul(xs: [f32], ys: [f32]) -> Vec<f32> { zip_mul_f32(xs, ys) }
+    fn map_times(xs: [f32], k: f32) -> Vec<f32> { map_times_f32(xs, k) }
+    fn map_plus(xs: [f32], k: f32) -> Vec<f32> { map_plus_f32(xs, k) }
+    fn zip_row_add(xs: [f32], row: [f32], cols: u64) -> Vec<f32> { zip_row_add_loop<f32>(xs, row, cols) }
 }
 impl Real for f32 { fn epsilon() -> f32 { 1.1920929e-7 } }
+
+priv fn max_all_f32(xs: [f32]) -> f32 {
+    let n = xs.len()
+    let seen = xs[0] != xs[0]
+    let m = xs[0]
+    if n >= 4 {
+        let acc = std.simd.f32x4.splat(xs[0])
+        let i: u64 = 0
+        while i + 4 <= n {
+            let v = std.simd.f32x4.load_slice(xs, i)
+            let a = std.simd.f32x4.lane(v, 0)
+            let b = std.simd.f32x4.lane(v, 1)
+            let c = std.simd.f32x4.lane(v, 2)
+            let d = std.simd.f32x4.lane(v, 3)
+            seen = seen || a != a || b != b || c != c || d != d
+            acc = std.simd.f32x4.max(acc, v)
+            i = i + 4
+        }
+        m = std.simd.f32x4.reduce_max(acc)
+        while i < n {
+            let x = xs[i]
+            seen = seen || x != x
+            if x > m { m = x }
+            i = i + 1
+        }
+    } else {
+        for j in 1..n {
+            let x = xs[j]
+            seen = seen || x != x
+            if x > m { m = x }
+        }
+    }
+    if seen { return std.f32.NAN }
+    if m == 0.0 && m.to_bits() >> 31 == 1 {
+        for x in xs { if x == 0.0 && x.to_bits() == 0 { return 0.0 } }
+    }
+    m
+}
+
+priv fn min_all_f32(xs: [f32]) -> f32 {
+    let n = xs.len()
+    let seen = xs[0] != xs[0]
+    let m = xs[0]
+    if n >= 4 {
+        let acc = std.simd.f32x4.splat(xs[0])
+        let i: u64 = 0
+        while i + 4 <= n {
+            let v = std.simd.f32x4.load_slice(xs, i)
+            let a = std.simd.f32x4.lane(v, 0)
+            let b = std.simd.f32x4.lane(v, 1)
+            let c = std.simd.f32x4.lane(v, 2)
+            let d = std.simd.f32x4.lane(v, 3)
+            seen = seen || a != a || b != b || c != c || d != d
+            acc = std.simd.f32x4.min(acc, v)
+            i = i + 4
+        }
+        m = std.simd.f32x4.reduce_min(acc)
+        while i < n {
+            let x = xs[i]
+            seen = seen || x != x
+            if x < m { m = x }
+            i = i + 1
+        }
+    } else {
+        for j in 1..n {
+            let x = xs[j]
+            seen = seen || x != x
+            if x < m { m = x }
+        }
+    }
+    if seen { return std.f32.NAN }
+    if m == 0.0 && m.to_bits() == 0 {
+        for x in xs { if x == 0.0 && x.to_bits() >> 31 == 1 { return -0.0 } }
+    }
+    m
+}
 
 impl Elem for i64 {
     fn zero() -> i64 { 0 }
@@ -118,6 +306,7 @@ impl Elem for i64 {
     @inline(always) fn same(a: i64, b: i64) -> bool { a == b }
     @inline(always) fn is_nan(a: i64) -> bool { false }
     @inline(always) fn own(a: i64) -> i64 { a }
+    fn copy_run(xs: [i64]) -> Vec<i64> { xs.to_vec() }
     @inline(always) fn to_float(a: i64) -> f64 { a.to_f64() }
     @inline(always) fn of_float(x: f64) -> i64 { x.to_i64() }
 }
@@ -128,6 +317,14 @@ impl Num for i64 {
     @inline(always) fn larger(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
     @inline(always) fn smaller(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
     @inline(always) fn over(a: i64, b: i64) -> i64 { 0 }
+    fn max_all(xs: [i64]) -> i64 { max_all_i64(xs) }
+    fn min_all(xs: [i64]) -> i64 { min_all_i64(xs) }
+    fn zip_add(xs: [i64], ys: [i64]) -> Vec<i64> { zip_add_run<i64>(xs, ys) }
+    fn zip_sub(xs: [i64], ys: [i64]) -> Vec<i64> { zip_sub_run<i64>(xs, ys) }
+    fn zip_mul(xs: [i64], ys: [i64]) -> Vec<i64> { zip_mul_run<i64>(xs, ys) }
+    fn map_times(xs: [i64], k: i64) -> Vec<i64> { map_times_run<i64>(xs, k) }
+    fn map_plus(xs: [i64], k: i64) -> Vec<i64> { map_plus_run<i64>(xs, k) }
+    fn zip_row_add(xs: [i64], row: [i64], cols: u64) -> Vec<i64> { zip_row_add_loop<i64>(xs, row, cols) }
 }
 impl Elem for bool {
     fn zero() -> bool { false }
@@ -138,6 +335,7 @@ impl Elem for bool {
     @inline(always) fn same(a: bool, b: bool) -> bool { a == b }
     @inline(always) fn is_nan(a: bool) -> bool { false }
     @inline(always) fn own(a: bool) -> bool { a }
+    fn copy_run(xs: [bool]) -> Vec<bool> { xs.to_vec() }
     @inline(always) fn to_float(a: bool) -> f64 { if a { 1.0 } else { 0.0 } }
     @inline(always) fn of_float(x: f64) -> bool { x != 0.0 }
 }
@@ -157,6 +355,7 @@ impl Elem for Complex {
     fn same(a: Complex, b: Complex) -> bool { a.re == b.re && a.im == b.im }
     fn is_nan(a: Complex) -> bool { a.re != a.re || a.im != a.im }
     fn own(a: Complex) -> Complex { a }
+    fn copy_run(xs: [Complex]) -> Vec<Complex> { xs.to_vec() }
     fn to_float(a: Complex) -> f64 { a.re }
     fn of_float(x: f64) -> Complex { Complex { re: x, im: 0.0 } }
 }
@@ -167,6 +366,22 @@ impl Num for Complex {
     fn larger(a: Complex, b: Complex) -> Complex { if Complex.before(b, a) { a } else { b } }
     fn smaller(a: Complex, b: Complex) -> Complex { if Complex.before(a, b) { a } else { b } }
     fn over(a: Complex, b: Complex) -> Complex { Complex.over(a, b) }
+    fn max_all(xs: [Complex]) -> Complex {
+        let m = xs[0]
+        for i in 1..xs.len() { m = Complex.larger(m, xs[i]) }
+        m
+    }
+    fn min_all(xs: [Complex]) -> Complex {
+        let m = xs[0]
+        for i in 1..xs.len() { m = Complex.smaller(m, xs[i]) }
+        m
+    }
+    fn zip_add(xs: [Complex], ys: [Complex]) -> Vec<Complex> { zip_add_run<Complex>(xs, ys) }
+    fn zip_sub(xs: [Complex], ys: [Complex]) -> Vec<Complex> { zip_sub_run<Complex>(xs, ys) }
+    fn zip_mul(xs: [Complex], ys: [Complex]) -> Vec<Complex> { zip_mul_run<Complex>(xs, ys) }
+    fn map_times(xs: [Complex], k: Complex) -> Vec<Complex> { map_times_run<Complex>(xs, k) }
+    fn map_plus(xs: [Complex], k: Complex) -> Vec<Complex> { map_plus_run<Complex>(xs, k) }
+    fn zip_row_add(xs: [Complex], row: [Complex], cols: u64) -> Vec<Complex> { zip_row_add_loop<Complex>(xs, row, cols) }
 }
 
 impl Elem for i32 {
@@ -178,6 +393,7 @@ impl Elem for i32 {
     fn same(a: i32, b: i32) -> bool { a == b }
     fn is_nan(a: i32) -> bool { false }
     fn own(a: i32) -> i32 { a }
+    fn copy_run(xs: [i32]) -> Vec<i32> { xs.to_vec() }
     fn to_float(a: i32) -> f64 { a.to_f64() }
     fn of_float(x: f64) -> i32 { x.to_i32() }
 }
@@ -188,6 +404,14 @@ impl Num for i32 {
     fn larger(a: i32, b: i32) -> i32 { if a > b { a } else { b } }
     fn smaller(a: i32, b: i32) -> i32 { if a < b { a } else { b } }
     fn over(a: i32, b: i32) -> i32 { 0 }
+    fn max_all(xs: [i32]) -> i32 { let m = xs[0]; for i in 1..xs.len() { m = m.larger(xs[i]) }; m }
+    fn min_all(xs: [i32]) -> i32 { let m = xs[0]; for i in 1..xs.len() { m = m.smaller(xs[i]) }; m }
+    fn zip_add(xs: [i32], ys: [i32]) -> Vec<i32> { zip_add_run<i32>(xs, ys) }
+    fn zip_sub(xs: [i32], ys: [i32]) -> Vec<i32> { zip_sub_run<i32>(xs, ys) }
+    fn zip_mul(xs: [i32], ys: [i32]) -> Vec<i32> { zip_mul_run<i32>(xs, ys) }
+    fn map_times(xs: [i32], k: i32) -> Vec<i32> { map_times_run<i32>(xs, k) }
+    fn map_plus(xs: [i32], k: i32) -> Vec<i32> { map_plus_run<i32>(xs, k) }
+    fn zip_row_add(xs: [i32], row: [i32], cols: u64) -> Vec<i32> { zip_row_add_loop<i32>(xs, row, cols) }
 }
 impl Elem for i16 {
     fn zero() -> i16 { 0 }
@@ -198,6 +422,7 @@ impl Elem for i16 {
     fn same(a: i16, b: i16) -> bool { a == b }
     fn is_nan(a: i16) -> bool { false }
     fn own(a: i16) -> i16 { a }
+    fn copy_run(xs: [i16]) -> Vec<i16> { xs.to_vec() }
     fn to_float(a: i16) -> f64 { a.to_f64() }
     fn of_float(x: f64) -> i16 { x.to_i16() }
 }
@@ -208,6 +433,14 @@ impl Num for i16 {
     fn larger(a: i16, b: i16) -> i16 { if a > b { a } else { b } }
     fn smaller(a: i16, b: i16) -> i16 { if a < b { a } else { b } }
     fn over(a: i16, b: i16) -> i16 { 0 }
+    fn max_all(xs: [i16]) -> i16 { let m = xs[0]; for i in 1..xs.len() { m = m.larger(xs[i]) }; m }
+    fn min_all(xs: [i16]) -> i16 { let m = xs[0]; for i in 1..xs.len() { m = m.smaller(xs[i]) }; m }
+    fn zip_add(xs: [i16], ys: [i16]) -> Vec<i16> { zip_add_run<i16>(xs, ys) }
+    fn zip_sub(xs: [i16], ys: [i16]) -> Vec<i16> { zip_sub_run<i16>(xs, ys) }
+    fn zip_mul(xs: [i16], ys: [i16]) -> Vec<i16> { zip_mul_run<i16>(xs, ys) }
+    fn map_times(xs: [i16], k: i16) -> Vec<i16> { map_times_run<i16>(xs, k) }
+    fn map_plus(xs: [i16], k: i16) -> Vec<i16> { map_plus_run<i16>(xs, k) }
+    fn zip_row_add(xs: [i16], row: [i16], cols: u64) -> Vec<i16> { zip_row_add_loop<i16>(xs, row, cols) }
 }
 impl Elem for i8 {
     fn zero() -> i8 { 0 }
@@ -218,6 +451,7 @@ impl Elem for i8 {
     fn same(a: i8, b: i8) -> bool { a == b }
     fn is_nan(a: i8) -> bool { false }
     fn own(a: i8) -> i8 { a }
+    fn copy_run(xs: [i8]) -> Vec<i8> { xs.to_vec() }
     fn to_float(a: i8) -> f64 { a.to_f64() }
     fn of_float(x: f64) -> i8 { x.to_i8() }
 }
@@ -228,6 +462,14 @@ impl Num for i8 {
     fn larger(a: i8, b: i8) -> i8 { if a > b { a } else { b } }
     fn smaller(a: i8, b: i8) -> i8 { if a < b { a } else { b } }
     fn over(a: i8, b: i8) -> i8 { 0 }
+    fn max_all(xs: [i8]) -> i8 { let m = xs[0]; for i in 1..xs.len() { m = m.larger(xs[i]) }; m }
+    fn min_all(xs: [i8]) -> i8 { let m = xs[0]; for i in 1..xs.len() { m = m.smaller(xs[i]) }; m }
+    fn zip_add(xs: [i8], ys: [i8]) -> Vec<i8> { zip_add_run<i8>(xs, ys) }
+    fn zip_sub(xs: [i8], ys: [i8]) -> Vec<i8> { zip_sub_run<i8>(xs, ys) }
+    fn zip_mul(xs: [i8], ys: [i8]) -> Vec<i8> { zip_mul_run<i8>(xs, ys) }
+    fn map_times(xs: [i8], k: i8) -> Vec<i8> { map_times_run<i8>(xs, k) }
+    fn map_plus(xs: [i8], k: i8) -> Vec<i8> { map_plus_run<i8>(xs, k) }
+    fn zip_row_add(xs: [i8], row: [i8], cols: u64) -> Vec<i8> { zip_row_add_loop<i8>(xs, row, cols) }
 }
 impl Elem for u64 {
     fn zero() -> u64 { 0 }
@@ -238,6 +480,7 @@ impl Elem for u64 {
     fn same(a: u64, b: u64) -> bool { a == b }
     fn is_nan(a: u64) -> bool { false }
     fn own(a: u64) -> u64 { a }
+    fn copy_run(xs: [u64]) -> Vec<u64> { xs.to_vec() }
     fn to_float(a: u64) -> f64 { a.to_f64() }
     fn of_float(x: f64) -> u64 { if x < 0.0 { 0 } else { x.to_u64() } }
 }
@@ -248,6 +491,14 @@ impl Num for u64 {
     fn larger(a: u64, b: u64) -> u64 { if a > b { a } else { b } }
     fn smaller(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
     fn over(a: u64, b: u64) -> u64 { 0 }
+    fn max_all(xs: [u64]) -> u64 { let m = xs[0]; for i in 1..xs.len() { m = m.larger(xs[i]) }; m }
+    fn min_all(xs: [u64]) -> u64 { let m = xs[0]; for i in 1..xs.len() { m = m.smaller(xs[i]) }; m }
+    fn zip_add(xs: [u64], ys: [u64]) -> Vec<u64> { zip_add_run<u64>(xs, ys) }
+    fn zip_sub(xs: [u64], ys: [u64]) -> Vec<u64> { zip_sub_run<u64>(xs, ys) }
+    fn zip_mul(xs: [u64], ys: [u64]) -> Vec<u64> { zip_mul_run<u64>(xs, ys) }
+    fn map_times(xs: [u64], k: u64) -> Vec<u64> { map_times_run<u64>(xs, k) }
+    fn map_plus(xs: [u64], k: u64) -> Vec<u64> { map_plus_run<u64>(xs, k) }
+    fn zip_row_add(xs: [u64], row: [u64], cols: u64) -> Vec<u64> { zip_row_add_loop<u64>(xs, row, cols) }
 }
 impl Elem for u32 {
     fn zero() -> u32 { 0 }
@@ -258,6 +509,7 @@ impl Elem for u32 {
     fn same(a: u32, b: u32) -> bool { a == b }
     fn is_nan(a: u32) -> bool { false }
     fn own(a: u32) -> u32 { a }
+    fn copy_run(xs: [u32]) -> Vec<u32> { xs.to_vec() }
     fn to_float(a: u32) -> f64 { a.to_f64() }
     fn of_float(x: f64) -> u32 { if x < 0.0 { 0 } else { x.to_u32() } }
 }
@@ -268,6 +520,14 @@ impl Num for u32 {
     fn larger(a: u32, b: u32) -> u32 { if a > b { a } else { b } }
     fn smaller(a: u32, b: u32) -> u32 { if a < b { a } else { b } }
     fn over(a: u32, b: u32) -> u32 { 0 }
+    fn max_all(xs: [u32]) -> u32 { let m = xs[0]; for i in 1..xs.len() { m = m.larger(xs[i]) }; m }
+    fn min_all(xs: [u32]) -> u32 { let m = xs[0]; for i in 1..xs.len() { m = m.smaller(xs[i]) }; m }
+    fn zip_add(xs: [u32], ys: [u32]) -> Vec<u32> { zip_add_run<u32>(xs, ys) }
+    fn zip_sub(xs: [u32], ys: [u32]) -> Vec<u32> { zip_sub_run<u32>(xs, ys) }
+    fn zip_mul(xs: [u32], ys: [u32]) -> Vec<u32> { zip_mul_run<u32>(xs, ys) }
+    fn map_times(xs: [u32], k: u32) -> Vec<u32> { map_times_run<u32>(xs, k) }
+    fn map_plus(xs: [u32], k: u32) -> Vec<u32> { map_plus_run<u32>(xs, k) }
+    fn zip_row_add(xs: [u32], row: [u32], cols: u64) -> Vec<u32> { zip_row_add_loop<u32>(xs, row, cols) }
 }
 impl Elem for u16 {
     fn zero() -> u16 { 0 }
@@ -278,6 +538,7 @@ impl Elem for u16 {
     fn same(a: u16, b: u16) -> bool { a == b }
     fn is_nan(a: u16) -> bool { false }
     fn own(a: u16) -> u16 { a }
+    fn copy_run(xs: [u16]) -> Vec<u16> { xs.to_vec() }
     fn to_float(a: u16) -> f64 { a.to_f64() }
     fn of_float(x: f64) -> u16 { if x < 0.0 { 0 } else { x.to_u16() } }
 }
@@ -288,6 +549,14 @@ impl Num for u16 {
     fn larger(a: u16, b: u16) -> u16 { if a > b { a } else { b } }
     fn smaller(a: u16, b: u16) -> u16 { if a < b { a } else { b } }
     fn over(a: u16, b: u16) -> u16 { 0 }
+    fn max_all(xs: [u16]) -> u16 { let m = xs[0]; for i in 1..xs.len() { m = m.larger(xs[i]) }; m }
+    fn min_all(xs: [u16]) -> u16 { let m = xs[0]; for i in 1..xs.len() { m = m.smaller(xs[i]) }; m }
+    fn zip_add(xs: [u16], ys: [u16]) -> Vec<u16> { zip_add_run<u16>(xs, ys) }
+    fn zip_sub(xs: [u16], ys: [u16]) -> Vec<u16> { zip_sub_run<u16>(xs, ys) }
+    fn zip_mul(xs: [u16], ys: [u16]) -> Vec<u16> { zip_mul_run<u16>(xs, ys) }
+    fn map_times(xs: [u16], k: u16) -> Vec<u16> { map_times_run<u16>(xs, k) }
+    fn map_plus(xs: [u16], k: u16) -> Vec<u16> { map_plus_run<u16>(xs, k) }
+    fn zip_row_add(xs: [u16], row: [u16], cols: u64) -> Vec<u16> { zip_row_add_loop<u16>(xs, row, cols) }
 }
 impl Elem for u8 {
     fn zero() -> u8 { 0 }
@@ -298,6 +567,7 @@ impl Elem for u8 {
     fn same(a: u8, b: u8) -> bool { a == b }
     fn is_nan(a: u8) -> bool { false }
     fn own(a: u8) -> u8 { a }
+    fn copy_run(xs: [u8]) -> Vec<u8> { xs.to_vec() }
     fn to_float(a: u8) -> f64 { a.to_f64() }
     fn of_float(x: f64) -> u8 { if x < 0.0 { 0 } else { x.to_u8() } }
 }
@@ -308,4 +578,332 @@ impl Num for u8 {
     fn larger(a: u8, b: u8) -> u8 { if a > b { a } else { b } }
     fn smaller(a: u8, b: u8) -> u8 { if a < b { a } else { b } }
     fn over(a: u8, b: u8) -> u8 { 0 }
+    fn max_all(xs: [u8]) -> u8 { let m = xs[0]; for i in 1..xs.len() { m = m.larger(xs[i]) }; m }
+    fn min_all(xs: [u8]) -> u8 { let m = xs[0]; for i in 1..xs.len() { m = m.smaller(xs[i]) }; m }
+    fn zip_add(xs: [u8], ys: [u8]) -> Vec<u8> { zip_add_run<u8>(xs, ys) }
+    fn zip_sub(xs: [u8], ys: [u8]) -> Vec<u8> { zip_sub_run<u8>(xs, ys) }
+    fn zip_mul(xs: [u8], ys: [u8]) -> Vec<u8> { zip_mul_run<u8>(xs, ys) }
+    fn map_times(xs: [u8], k: u8) -> Vec<u8> { map_times_run<u8>(xs, k) }
+    fn map_plus(xs: [u8], k: u8) -> Vec<u8> { map_plus_run<u8>(xs, k) }
+    fn zip_row_add(xs: [u8], row: [u8], cols: u64) -> Vec<u8> { zip_row_add_loop<u8>(xs, row, cols) }
+}
+
+priv fn zip_add_run<T: Elem + Num + std.Copy>(xs: [T], ys: [T]) -> Vec<T> {
+    let out = Elem.copy_run<T>(xs)
+    let n = out.len()
+    let rhs = ys[0..n]
+    let i: u64 = 0
+    while i + 8 <= n {
+        out[i] = out[i].plus(rhs[i])
+        out[i + 1] = out[i + 1].plus(rhs[i + 1])
+        out[i + 2] = out[i + 2].plus(rhs[i + 2])
+        out[i + 3] = out[i + 3].plus(rhs[i + 3])
+        out[i + 4] = out[i + 4].plus(rhs[i + 4])
+        out[i + 5] = out[i + 5].plus(rhs[i + 5])
+        out[i + 6] = out[i + 6].plus(rhs[i + 6])
+        out[i + 7] = out[i + 7].plus(rhs[i + 7])
+        i = i + 8
+    }
+    while i < n { out[i] = out[i].plus(rhs[i]); i = i + 1 }
+    move out
+}
+
+priv fn zip_sub_run<T: Elem + Num + std.Copy>(xs: [T], ys: [T]) -> Vec<T> {
+    let out = Elem.copy_run<T>(xs)
+    let n = out.len()
+    let rhs = ys[0..n]
+    let i: u64 = 0
+    while i + 8 <= n {
+        out[i] = out[i].minus(rhs[i])
+        out[i + 1] = out[i + 1].minus(rhs[i + 1])
+        out[i + 2] = out[i + 2].minus(rhs[i + 2])
+        out[i + 3] = out[i + 3].minus(rhs[i + 3])
+        out[i + 4] = out[i + 4].minus(rhs[i + 4])
+        out[i + 5] = out[i + 5].minus(rhs[i + 5])
+        out[i + 6] = out[i + 6].minus(rhs[i + 6])
+        out[i + 7] = out[i + 7].minus(rhs[i + 7])
+        i = i + 8
+    }
+    while i < n { out[i] = out[i].minus(rhs[i]); i = i + 1 }
+    move out
+}
+
+priv fn zip_mul_run<T: Elem + Num + std.Copy>(xs: [T], ys: [T]) -> Vec<T> {
+    let out = Elem.copy_run<T>(xs)
+    let n = out.len()
+    let rhs = ys[0..n]
+    let i: u64 = 0
+    while i + 8 <= n {
+        out[i] = out[i].times(rhs[i])
+        out[i + 1] = out[i + 1].times(rhs[i + 1])
+        out[i + 2] = out[i + 2].times(rhs[i + 2])
+        out[i + 3] = out[i + 3].times(rhs[i + 3])
+        out[i + 4] = out[i + 4].times(rhs[i + 4])
+        out[i + 5] = out[i + 5].times(rhs[i + 5])
+        out[i + 6] = out[i + 6].times(rhs[i + 6])
+        out[i + 7] = out[i + 7].times(rhs[i + 7])
+        i = i + 8
+    }
+    while i < n { out[i] = out[i].times(rhs[i]); i = i + 1 }
+    move out
+}
+
+priv fn map_times_run<T: Elem + Num + std.Copy>(xs: [T], k: T) -> Vec<T> {
+    let out = Elem.copy_run<T>(xs)
+    let n = out.len()
+    let i: u64 = 0
+    while i + 8 <= n {
+        out[i] = out[i].times(k)
+        out[i + 1] = out[i + 1].times(k)
+        out[i + 2] = out[i + 2].times(k)
+        out[i + 3] = out[i + 3].times(k)
+        out[i + 4] = out[i + 4].times(k)
+        out[i + 5] = out[i + 5].times(k)
+        out[i + 6] = out[i + 6].times(k)
+        out[i + 7] = out[i + 7].times(k)
+        i = i + 8
+    }
+    while i < n { out[i] = out[i].times(k); i = i + 1 }
+    move out
+}
+
+priv fn map_plus_run<T: Elem + Num + std.Copy>(xs: [T], k: T) -> Vec<T> {
+    let out = Elem.copy_run<T>(xs)
+    let n = out.len()
+    let i: u64 = 0
+    while i + 8 <= n {
+        out[i] = out[i].plus(k)
+        out[i + 1] = out[i + 1].plus(k)
+        out[i + 2] = out[i + 2].plus(k)
+        out[i + 3] = out[i + 3].plus(k)
+        out[i + 4] = out[i + 4].plus(k)
+        out[i + 5] = out[i + 5].plus(k)
+        out[i + 6] = out[i + 6].plus(k)
+        out[i + 7] = out[i + 7].plus(k)
+        i = i + 8
+    }
+    while i < n { out[i] = out[i].plus(k); i = i + 1 }
+    move out
+}
+
+priv fn zip_row_add_loop<T: Elem + Num + std.Copy>(xs: [T], row: [T], cols: u64) -> Vec<T> {
+    let out = Elem.copy_run<T>(xs)
+    if cols == 0 { return move out }
+    let rows = xs.len() / cols
+    for r in 0..rows {
+        let base = r * cols
+        let j: u64 = 0
+        while j + 8 <= cols {
+            out[base + j] = out[base + j].plus(row[j])
+            out[base + j + 1] = out[base + j + 1].plus(row[j + 1])
+            out[base + j + 2] = out[base + j + 2].plus(row[j + 2])
+            out[base + j + 3] = out[base + j + 3].plus(row[j + 3])
+            out[base + j + 4] = out[base + j + 4].plus(row[j + 4])
+            out[base + j + 5] = out[base + j + 5].plus(row[j + 5])
+            out[base + j + 6] = out[base + j + 6].plus(row[j + 6])
+            out[base + j + 7] = out[base + j + 7].plus(row[j + 7])
+            j = j + 8
+        }
+        while j < cols { out[base + j] = out[base + j].plus(row[j]); j = j + 1 }
+    }
+    move out
+}
+
+priv fn zip_add_f64(xs: [f64], ys: [f64]) -> Vec<f64> {
+    let out = xs.to_vec()
+    let n = out.len()
+    let rhs = ys[0..n]
+    let i: u64 = 0
+    while i + 8 <= n {
+        out[i] = out[i] + rhs[i]
+        out[i + 1] = out[i + 1] + rhs[i + 1]
+        out[i + 2] = out[i + 2] + rhs[i + 2]
+        out[i + 3] = out[i + 3] + rhs[i + 3]
+        out[i + 4] = out[i + 4] + rhs[i + 4]
+        out[i + 5] = out[i + 5] + rhs[i + 5]
+        out[i + 6] = out[i + 6] + rhs[i + 6]
+        out[i + 7] = out[i + 7] + rhs[i + 7]
+        i = i + 8
+    }
+    while i < n { out[i] = out[i] + rhs[i]; i = i + 1 }
+    move out
+}
+
+priv fn zip_sub_f64(xs: [f64], ys: [f64]) -> Vec<f64> {
+    let out = xs.to_vec()
+    let n = out.len()
+    let rhs = ys[0..n]
+    let i: u64 = 0
+    while i + 8 <= n {
+        out[i] = out[i] - rhs[i]
+        out[i + 1] = out[i + 1] - rhs[i + 1]
+        out[i + 2] = out[i + 2] - rhs[i + 2]
+        out[i + 3] = out[i + 3] - rhs[i + 3]
+        out[i + 4] = out[i + 4] - rhs[i + 4]
+        out[i + 5] = out[i + 5] - rhs[i + 5]
+        out[i + 6] = out[i + 6] - rhs[i + 6]
+        out[i + 7] = out[i + 7] - rhs[i + 7]
+        i = i + 8
+    }
+    while i < n { out[i] = out[i] - rhs[i]; i = i + 1 }
+    move out
+}
+
+priv fn zip_mul_f64(xs: [f64], ys: [f64]) -> Vec<f64> {
+    let out = xs.to_vec()
+    let n = out.len()
+    let rhs = ys[0..n]
+    let i: u64 = 0
+    while i + 8 <= n {
+        out[i] = out[i] * rhs[i]
+        out[i + 1] = out[i + 1] * rhs[i + 1]
+        out[i + 2] = out[i + 2] * rhs[i + 2]
+        out[i + 3] = out[i + 3] * rhs[i + 3]
+        out[i + 4] = out[i + 4] * rhs[i + 4]
+        out[i + 5] = out[i + 5] * rhs[i + 5]
+        out[i + 6] = out[i + 6] * rhs[i + 6]
+        out[i + 7] = out[i + 7] * rhs[i + 7]
+        i = i + 8
+    }
+    while i < n { out[i] = out[i] * rhs[i]; i = i + 1 }
+    move out
+}
+
+priv fn map_times_f64(xs: [f64], k: f64) -> Vec<f64> {
+    let out = xs.to_vec()
+    let n = out.len()
+    let i: u64 = 0
+    while i + 8 <= n {
+        out[i] = out[i] * k
+        out[i + 1] = out[i + 1] * k
+        out[i + 2] = out[i + 2] * k
+        out[i + 3] = out[i + 3] * k
+        out[i + 4] = out[i + 4] * k
+        out[i + 5] = out[i + 5] * k
+        out[i + 6] = out[i + 6] * k
+        out[i + 7] = out[i + 7] * k
+        i = i + 8
+    }
+    while i < n { out[i] = out[i] * k; i = i + 1 }
+    move out
+}
+
+priv fn map_plus_f64(xs: [f64], k: f64) -> Vec<f64> {
+    let out = xs.to_vec()
+    let n = out.len()
+    let i: u64 = 0
+    while i + 8 <= n {
+        out[i] = out[i] + k
+        out[i + 1] = out[i + 1] + k
+        out[i + 2] = out[i + 2] + k
+        out[i + 3] = out[i + 3] + k
+        out[i + 4] = out[i + 4] + k
+        out[i + 5] = out[i + 5] + k
+        out[i + 6] = out[i + 6] + k
+        out[i + 7] = out[i + 7] + k
+        i = i + 8
+    }
+    while i < n { out[i] = out[i] + k; i = i + 1 }
+    move out
+}
+
+priv fn zip_row_add_f64(xs: [f64], row: [f64], cols: u64) -> Vec<f64> {
+    let out = xs.to_vec()
+    if cols == 0 { return move out }
+    let rows = xs.len() / cols
+    for r in 0..rows {
+        let base = r * cols
+        let j: u64 = 0
+        while j + 8 <= cols {
+            out[base + j] = out[base + j] + row[j]
+            out[base + j + 1] = out[base + j + 1] + row[j + 1]
+            out[base + j + 2] = out[base + j + 2] + row[j + 2]
+            out[base + j + 3] = out[base + j + 3] + row[j + 3]
+            out[base + j + 4] = out[base + j + 4] + row[j + 4]
+            out[base + j + 5] = out[base + j + 5] + row[j + 5]
+            out[base + j + 6] = out[base + j + 6] + row[j + 6]
+            out[base + j + 7] = out[base + j + 7] + row[j + 7]
+            j = j + 8
+        }
+        while j < cols { out[base + j] = out[base + j] + row[j]; j = j + 1 }
+    }
+    move out
+}
+
+priv fn zip_add_f32(xs: [f32], ys: [f32]) -> Vec<f32> {
+    let out = xs.to_vec()
+    let n = out.len()
+    let i: u64 = 0
+    while i < n { out[i] = out[i] + ys[i]; i = i + 1 }
+    move out
+}
+priv fn zip_sub_f32(xs: [f32], ys: [f32]) -> Vec<f32> {
+    let out = xs.to_vec()
+    let n = out.len()
+    let i: u64 = 0
+    while i < n { out[i] = out[i] - ys[i]; i = i + 1 }
+    move out
+}
+priv fn zip_mul_f32(xs: [f32], ys: [f32]) -> Vec<f32> {
+    let out = xs.to_vec()
+    let n = out.len()
+    let i: u64 = 0
+    while i < n { out[i] = out[i] * ys[i]; i = i + 1 }
+    move out
+}
+priv fn map_times_f32(xs: [f32], k: f32) -> Vec<f32> {
+    let out = xs.to_vec()
+    let n = out.len()
+    let i: u64 = 0
+    while i < n { out[i] = out[i] * k; i = i + 1 }
+    move out
+}
+priv fn map_plus_f32(xs: [f32], k: f32) -> Vec<f32> {
+    let out = xs.to_vec()
+    let n = out.len()
+    let i: u64 = 0
+    while i < n { out[i] = out[i] + k; i = i + 1 }
+    move out
+}
+
+priv fn max_all_i64(xs: [i64]) -> i64 {
+    let s: [i64; 8] = [xs[0]; 8]
+    let body = xs.len() / 8 * 8
+    let i: u64 = 0
+    while i < body {
+        if xs[i] > s[0] { s[0] = xs[i] }
+        if xs[i + 1] > s[1] { s[1] = xs[i + 1] }
+        if xs[i + 2] > s[2] { s[2] = xs[i + 2] }
+        if xs[i + 3] > s[3] { s[3] = xs[i + 3] }
+        if xs[i + 4] > s[4] { s[4] = xs[i + 4] }
+        if xs[i + 5] > s[5] { s[5] = xs[i + 5] }
+        if xs[i + 6] > s[6] { s[6] = xs[i + 6] }
+        if xs[i + 7] > s[7] { s[7] = xs[i + 7] }
+        i = i + 8
+    }
+    let m = s[0]
+    for k in 1u64..8 { if s[k] > m { m = s[k] } }
+    for j in body..xs.len() { if xs[j] > m { m = xs[j] } }
+    m
+}
+
+priv fn min_all_i64(xs: [i64]) -> i64 {
+    let s: [i64; 8] = [xs[0]; 8]
+    let body = xs.len() / 8 * 8
+    let i: u64 = 0
+    while i < body {
+        if xs[i] < s[0] { s[0] = xs[i] }
+        if xs[i + 1] < s[1] { s[1] = xs[i + 1] }
+        if xs[i + 2] < s[2] { s[2] = xs[i + 2] }
+        if xs[i + 3] < s[3] { s[3] = xs[i + 3] }
+        if xs[i + 4] < s[4] { s[4] = xs[i + 4] }
+        if xs[i + 5] < s[5] { s[5] = xs[i + 5] }
+        if xs[i + 6] < s[6] { s[6] = xs[i + 6] }
+        if xs[i + 7] < s[7] { s[7] = xs[i + 7] }
+        i = i + 8
+    }
+    let m = s[0]
+    for k in 1u64..8 { if s[k] < m { m = s[k] } }
+    for j in body..xs.len() { if xs[j] < m { m = xs[j] } }
+    m
 }

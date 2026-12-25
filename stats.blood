@@ -22,42 +22,13 @@ pub fn Array.prod<T: Elem + Num + std.Copy>(a: Array<T>) -> T from {} {
 /// Smallest element, or NaN if there is one.
 pub fn Array.min<T: Elem + Num + std.Copy>(a: Array<T>) -> T from {} fails { Error } {
     if a.data.is_empty() { fail Error.Empty }
-    let n = a.data.len()
-    if n >= 8 {
-        let s: [T; 8] = [a.data[0].own(); 8]
-        let body = n / 8 * 8
-        let i: u64 = 0
-        while i < body {
-            for k in 0u64..8 { s[k] = s[k].smaller(a.data[i + k]) }
-            i = i + 8
-        }
-        let acc = s[0].own()
-        for k in 1u64..8 { acc = acc.smaller(s[k]) }
-        for j in body..n { acc = acc.smaller(a.data[j]) }
-        return acc.own()
-    }
-    reduce_run(.Smaller, a.data, a.data[0])
+    Num.min_all<T>(a.data)
 }
 
 /// Largest element, or NaN if there is one.
 pub fn Array.max<T: Elem + Num + std.Copy>(a: Array<T>) -> T from {} fails { Error } {
     if a.data.is_empty() { fail Error.Empty }
-    // Eight running values keep the compare loop from depending on one chain.
-    let n = a.data.len()
-    if n >= 8 {
-        let s: [T; 8] = [a.data[0].own(); 8]
-        let body = n / 8 * 8
-        let i: u64 = 0
-        while i < body {
-            for k in 0u64..8 { s[k] = s[k].larger(a.data[i + k]) }
-            i = i + 8
-        }
-        let acc = s[0].own()
-        for k in 1u64..8 { acc = acc.larger(s[k]) }
-        for j in body..n { acc = acc.larger(a.data[j]) }
-        return acc.own()
-    }
-    reduce_run(.Larger, a.data, a.data[0])
+    Num.max_all<T>(a.data)
 }
 
 /// Position of the first smallest element (of the first NaN, if any).
