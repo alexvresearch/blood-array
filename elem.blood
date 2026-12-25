@@ -118,20 +118,29 @@ priv fn max_all_f64(xs: [f64]) -> f64 {
     let n = xs.len()
     let seen = xs[0] != xs[0]
     let m = xs[0]
-    if n >= 4 {
-        let acc = std.simd.f64x4.splat(xs[0])
+    if n >= 8 {
+        let acc0 = std.simd.f64x4.splat(xs[0])
+        let acc1 = std.simd.f64x4.splat(xs[0])
         let i: u64 = 0
-        while i + 4 <= n {
-            let v = std.simd.f64x4.load_slice(xs, i)
-            let a = std.simd.f64x4.lane(v, 0)
-            let b = std.simd.f64x4.lane(v, 1)
-            let c = std.simd.f64x4.lane(v, 2)
-            let d = std.simd.f64x4.lane(v, 3)
-            seen = seen || a != a || b != b || c != c || d != d
-            acc = std.simd.f64x4.max(acc, v)
-            i = i + 4
+        while i + 8 <= n {
+            let v0 = std.simd.f64x4.load_slice(xs, i)
+            let v1 = std.simd.f64x4.load_slice(xs, i + 4)
+            let a = std.simd.f64x4.lane(v0, 0)
+            let b = std.simd.f64x4.lane(v0, 1)
+            let c = std.simd.f64x4.lane(v0, 2)
+            let d = std.simd.f64x4.lane(v0, 3)
+            let e = std.simd.f64x4.lane(v1, 0)
+            let f = std.simd.f64x4.lane(v1, 1)
+            let g = std.simd.f64x4.lane(v1, 2)
+            let h = std.simd.f64x4.lane(v1, 3)
+            seen = seen || a != a || b != b || c != c || d != d || e != e || f != f || g != g || h != h
+            acc0 = std.simd.f64x4.max(acc0, v0)
+            acc1 = std.simd.f64x4.max(acc1, v1)
+            i = i + 8
         }
-        m = std.simd.f64x4.reduce_max(acc)
+        let m0 = std.simd.f64x4.reduce_max(acc0)
+        let m1 = std.simd.f64x4.reduce_max(acc1)
+        m = if m1 > m0 { m1 } else { m0 }
         while i < n {
             let x = xs[i]
             seen = seen || x != x
@@ -156,20 +165,29 @@ priv fn min_all_f64(xs: [f64]) -> f64 {
     let n = xs.len()
     let seen = xs[0] != xs[0]
     let m = xs[0]
-    if n >= 4 {
-        let acc = std.simd.f64x4.splat(xs[0])
+    if n >= 8 {
+        let acc0 = std.simd.f64x4.splat(xs[0])
+        let acc1 = std.simd.f64x4.splat(xs[0])
         let i: u64 = 0
-        while i + 4 <= n {
-            let v = std.simd.f64x4.load_slice(xs, i)
-            let a = std.simd.f64x4.lane(v, 0)
-            let b = std.simd.f64x4.lane(v, 1)
-            let c = std.simd.f64x4.lane(v, 2)
-            let d = std.simd.f64x4.lane(v, 3)
-            seen = seen || a != a || b != b || c != c || d != d
-            acc = std.simd.f64x4.min(acc, v)
-            i = i + 4
+        while i + 8 <= n {
+            let v0 = std.simd.f64x4.load_slice(xs, i)
+            let v1 = std.simd.f64x4.load_slice(xs, i + 4)
+            let a = std.simd.f64x4.lane(v0, 0)
+            let b = std.simd.f64x4.lane(v0, 1)
+            let c = std.simd.f64x4.lane(v0, 2)
+            let d = std.simd.f64x4.lane(v0, 3)
+            let e = std.simd.f64x4.lane(v1, 0)
+            let f = std.simd.f64x4.lane(v1, 1)
+            let g = std.simd.f64x4.lane(v1, 2)
+            let h = std.simd.f64x4.lane(v1, 3)
+            seen = seen || a != a || b != b || c != c || d != d || e != e || f != f || g != g || h != h
+            acc0 = std.simd.f64x4.min(acc0, v0)
+            acc1 = std.simd.f64x4.min(acc1, v1)
+            i = i + 8
         }
-        m = std.simd.f64x4.reduce_min(acc)
+        let m0 = std.simd.f64x4.reduce_min(acc0)
+        let m1 = std.simd.f64x4.reduce_min(acc1)
+        m = if m1 < m0 { m1 } else { m0 }
         while i < n {
             let x = xs[i]
             seen = seen || x != x
@@ -217,7 +235,7 @@ impl Num for f32 {
     fn zip_mul(xs: [f32], ys: [f32]) -> Vec<f32> { zip_mul_f32(xs, ys) }
     fn map_times(xs: [f32], k: f32) -> Vec<f32> { map_times_f32(xs, k) }
     fn map_plus(xs: [f32], k: f32) -> Vec<f32> { map_plus_f32(xs, k) }
-    fn zip_row_add(xs: [f32], row: [f32], cols: u64) -> Vec<f32> { zip_row_add_loop<f32>(xs, row, cols) }
+    fn zip_row_add(xs: [f32], row: [f32], cols: u64) -> Vec<f32> { zip_row_add_f32(xs, row, cols) }
 }
 impl Real for f32 { fn epsilon() -> f32 { 1.1920929e-7 } }
 
@@ -834,6 +852,17 @@ priv fn zip_add_f32(xs: [f32], ys: [f32]) -> Vec<f32> {
     let out = xs.to_vec()
     let n = out.len()
     let i: u64 = 0
+    while i + 8 <= n {
+        out[i] = out[i] + ys[i]
+        out[i + 1] = out[i + 1] + ys[i + 1]
+        out[i + 2] = out[i + 2] + ys[i + 2]
+        out[i + 3] = out[i + 3] + ys[i + 3]
+        out[i + 4] = out[i + 4] + ys[i + 4]
+        out[i + 5] = out[i + 5] + ys[i + 5]
+        out[i + 6] = out[i + 6] + ys[i + 6]
+        out[i + 7] = out[i + 7] + ys[i + 7]
+        i = i + 8
+    }
     while i < n { out[i] = out[i] + ys[i]; i = i + 1 }
     move out
 }
@@ -841,6 +870,17 @@ priv fn zip_sub_f32(xs: [f32], ys: [f32]) -> Vec<f32> {
     let out = xs.to_vec()
     let n = out.len()
     let i: u64 = 0
+    while i + 8 <= n {
+        out[i] = out[i] - ys[i]
+        out[i + 1] = out[i + 1] - ys[i + 1]
+        out[i + 2] = out[i + 2] - ys[i + 2]
+        out[i + 3] = out[i + 3] - ys[i + 3]
+        out[i + 4] = out[i + 4] - ys[i + 4]
+        out[i + 5] = out[i + 5] - ys[i + 5]
+        out[i + 6] = out[i + 6] - ys[i + 6]
+        out[i + 7] = out[i + 7] - ys[i + 7]
+        i = i + 8
+    }
     while i < n { out[i] = out[i] - ys[i]; i = i + 1 }
     move out
 }
@@ -848,6 +888,17 @@ priv fn zip_mul_f32(xs: [f32], ys: [f32]) -> Vec<f32> {
     let out = xs.to_vec()
     let n = out.len()
     let i: u64 = 0
+    while i + 8 <= n {
+        out[i] = out[i] * ys[i]
+        out[i + 1] = out[i + 1] * ys[i + 1]
+        out[i + 2] = out[i + 2] * ys[i + 2]
+        out[i + 3] = out[i + 3] * ys[i + 3]
+        out[i + 4] = out[i + 4] * ys[i + 4]
+        out[i + 5] = out[i + 5] * ys[i + 5]
+        out[i + 6] = out[i + 6] * ys[i + 6]
+        out[i + 7] = out[i + 7] * ys[i + 7]
+        i = i + 8
+    }
     while i < n { out[i] = out[i] * ys[i]; i = i + 1 }
     move out
 }
@@ -855,6 +906,17 @@ priv fn map_times_f32(xs: [f32], k: f32) -> Vec<f32> {
     let out = xs.to_vec()
     let n = out.len()
     let i: u64 = 0
+    while i + 8 <= n {
+        out[i] = out[i] * k
+        out[i + 1] = out[i + 1] * k
+        out[i + 2] = out[i + 2] * k
+        out[i + 3] = out[i + 3] * k
+        out[i + 4] = out[i + 4] * k
+        out[i + 5] = out[i + 5] * k
+        out[i + 6] = out[i + 6] * k
+        out[i + 7] = out[i + 7] * k
+        i = i + 8
+    }
     while i < n { out[i] = out[i] * k; i = i + 1 }
     move out
 }
@@ -862,7 +924,40 @@ priv fn map_plus_f32(xs: [f32], k: f32) -> Vec<f32> {
     let out = xs.to_vec()
     let n = out.len()
     let i: u64 = 0
+    while i + 8 <= n {
+        out[i] = out[i] + k
+        out[i + 1] = out[i + 1] + k
+        out[i + 2] = out[i + 2] + k
+        out[i + 3] = out[i + 3] + k
+        out[i + 4] = out[i + 4] + k
+        out[i + 5] = out[i + 5] + k
+        out[i + 6] = out[i + 6] + k
+        out[i + 7] = out[i + 7] + k
+        i = i + 8
+    }
     while i < n { out[i] = out[i] + k; i = i + 1 }
+    move out
+}
+priv fn zip_row_add_f32(xs: [f32], row: [f32], cols: u64) -> Vec<f32> {
+    let out = xs.to_vec()
+    if cols == 0 { return move out }
+    let rows = xs.len() / cols
+    for r in 0..rows {
+        let base = r * cols
+        let j: u64 = 0
+        while j + 8 <= cols {
+            out[base + j] = out[base + j] + row[j]
+            out[base + j + 1] = out[base + j + 1] + row[j + 1]
+            out[base + j + 2] = out[base + j + 2] + row[j + 2]
+            out[base + j + 3] = out[base + j + 3] + row[j + 3]
+            out[base + j + 4] = out[base + j + 4] + row[j + 4]
+            out[base + j + 5] = out[base + j + 5] + row[j + 5]
+            out[base + j + 6] = out[base + j + 6] + row[j + 6]
+            out[base + j + 7] = out[base + j + 7] + row[j + 7]
+            j = j + 8
+        }
+        while j < cols { out[base + j] = out[base + j] + row[j]; j = j + 1 }
+    }
     move out
 }
 
