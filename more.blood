@@ -137,8 +137,8 @@ pub fn bitwise_right_shift(a: Array<i64>, b: Array<i64>) -> Array<i64> from {} f
 pub fn bitwise_count(a: Array<i64>) -> Array<i64> from {} fails { Error } {
     a.view().map { x =>
         let n: i64 = 0
-        let v = x
-        while v != 0 { n = n + (v & 1); v = (v.to_u64() >> 1).to_i64() }
+        let u = x.to_u64()
+        while u != 0 { u = u & (u - 1); n = n + 1 }
         n
     }?
 }
@@ -208,9 +208,10 @@ pub fn logaddexp(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Err
     }?
 }
 pub fn logaddexp2(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } {
+    let inv_ln2 = 1.0 / (2.0f64).ln()
     a.view().zip(b.view()) { x, y =>
         let m = if x > y { x } else { y }
-        if !m.is_finite() { m } else { m + (-(x - y).abs()).exp2().log1p() / (2.0f64).ln() }
+        if !m.is_finite() { m } else { m + (-(x - y).abs()).exp2().log1p() * inv_ln2 }
     }?
 }
 pub fn nan_to_num(a: Array<f64>, nan: f64 = 0.0, posinf: f64 = 1.7976931348623157e308, neginf: f64 = -1.7976931348623157e308) -> Array<f64> from {} fails { Error } {
