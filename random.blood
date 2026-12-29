@@ -339,7 +339,7 @@ pub fn Generator.choice(mut g: Generator, a: Array<f64>, size: u64, replace: boo
     from_vec([a.data[idx.data[i].to_u64()] for i in 0..size], [size])?
 }
 pub fn Generator.bytes(mut g: Generator, n: u64) -> Vec<u8> {
-    let out: Vec<u8> = []
+    let out: Vec<u8> = Vec.with_capacity<u8>(n)
     for _ in 0..n { out.push(g.next_u32().to_u8()) }
     move out
 }
@@ -347,7 +347,7 @@ pub fn Generator.multinomial(mut g: Generator, n: u64, pvals: [f64]) -> Array<i6
     let k = pvals.len()
     if k == 0 { fail Error.Empty }
     let out: Vec<i64> = Vec.filled(k, 0)
-    let cdf: Vec<f64> = []
+    let cdf: Vec<f64> = Vec.with_capacity<f64>(k)
     let acc: f64 = 0.0
     for p in pvals { acc = acc + p; cdf.push(acc) }
     if acc <= 0.0 { fail Error.BadArgument { name: "pvals" } }
@@ -361,7 +361,7 @@ pub fn Generator.multinomial(mut g: Generator, n: u64, pvals: [f64]) -> Array<i6
 }
 pub fn Generator.dirichlet(mut g: Generator, alpha: [f64]) -> Array<f64> from {} fails { Error } {
     let k = alpha.len()
-    let raw: Vec<f64> = []
+    let raw: Vec<f64> = Vec.with_capacity<f64>(k)
     let sum: f64 = 0.0
     for a in alpha {
         if !(a > 0.0) { fail Error.BadArgument { name: "alpha" } }
@@ -369,7 +369,8 @@ pub fn Generator.dirichlet(mut g: Generator, alpha: [f64]) -> Array<f64> from {}
         raw.push(x)
         sum = sum + x
     }
-    from_vec([x / sum for x in raw], [k])?
+    let inv_sum = 1.0 / sum
+    from_vec([x * inv_sum for x in raw], [k])?
 }
 pub fn Generator.multivariate_normal(mut g: Generator, mean: Array<f64>, cov: Array<f64>, size: u64) -> Array<f64> from {} fails { Error } {
     if mean.dims.len() != 1 || cov.dims.len() != 2 || cov.dims[0] != cov.dims[1] || cov.dims[0] != mean.data.len() {
@@ -377,12 +378,13 @@ pub fn Generator.multivariate_normal(mut g: Generator, mean: Array<f64>, cov: Ar
     }
     let n = mean.data.len()
     let l = cholesky(cov)?
-    let out: Vec<f64> = []
+    let out: Vec<f64> = Vec.with_capacity<f64>(size * n)
     for _ in 0..size {
         let z = [g.normal_one() for _i in 0..n]
         for i in 0..n {
+            let row = i * n
             let acc = mean.data[i]
-            for j in 0..=i { acc = acc + l.data[i * n + j] * z[j] }
+            for j in 0..=i { acc = acc + l.data[row + j] * z[j] }
             out.push(acc)
         }
     }
@@ -391,7 +393,7 @@ pub fn Generator.multivariate_normal(mut g: Generator, mean: Array<f64>, cov: Ar
 pub fn Generator.hypergeometric(mut g: Generator, ngood: u64, nbad: u64, nsample: u64, shape: [u64]) -> Array<i64> from {} fails { Error } {
     if nsample > ngood + nbad { fail Error.BadArgument { name: "nsample" } }
     let n = count(shape)?
-    let out: Vec<i64> = []
+    let out: Vec<i64> = Vec.with_capacity<i64>(n)
     for _ in 0..n {
         let good = ngood
         let left = ngood + nbad
@@ -408,12 +410,13 @@ pub fn Generator.zipf(mut g: Generator, a: f64, shape: [u64]) -> Array<i64> from
     if !(a > 1.0) { fail Error.BadArgument { name: "a" } }
     let n = count(shape)?
     let b = (2.0f64).pow(a - 1.0)
-    let out: Vec<i64> = []
+    let inv_am1 = -1.0 / (a - 1.0)
+    let out: Vec<i64> = Vec.with_capacity<i64>(n)
     for _ in 0..n {
         let x = loop {
             let u = std.num.max(g.unit(), 1e-16)
             let v = g.unit()
-            let cand = u.pow(-1.0 / (a - 1.0))
+            let cand = u.pow(inv_am1)
             let t = (1.0 + 1.0 / cand).pow(a - 1.0)
             if v * cand * (t - 1.0) * b <= t * (b - 1.0) { break cand }
         }
@@ -424,7 +427,7 @@ pub fn Generator.zipf(mut g: Generator, a: f64, shape: [u64]) -> Array<i64> from
 pub fn Generator.logseries(mut g: Generator, p: f64, shape: [u64]) -> Array<i64> from {} fails { Error } {
     if !(p > 0.0 && p < 1.0) { fail Error.BadArgument { name: "p" } }
     let n = count(shape)?
-    let out: Vec<i64> = []
+    let out: Vec<i64> = Vec.with_capacity<i64>(n)
     let denom = (-p).log1p()
     for _ in 0..n {
         let u = g.unit()
@@ -444,7 +447,7 @@ pub fn Generator.logseries(mut g: Generator, p: f64, shape: [u64]) -> Array<i64>
 pub fn Generator.negative_binomial(mut g: Generator, n_success: f64, p: f64, shape: [u64]) -> Array<i64> from {} fails { Error } {
     if !(p > 0.0 && p <= 1.0 && n_success > 0.0) { fail Error.BadArgument { name: "p" } }
     let lam = g.gamma(n_success, (1.0 - p) / p, shape)?
-    let out: Vec<i64> = []
+    let out: Vec<i64> = Vec.with_capacity<i64>(lam.data.len())
     for x in lam.data { out.push(g.poisson(x, [1])?.data[0]) }
     from_vec(move out, shape)?
 }
