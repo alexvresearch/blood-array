@@ -317,38 +317,44 @@ priv fn combine_transposed<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>, op:
     match op {
         .Plus => for i in 0..rows {
             let orow = i * cols
+            let b_row = b.offset + i * b_step
             let j: u64 = 0
             while j + 4 <= cols {
-                out[orow + j] = out[orow + j].plus(b.data[b.offset + i * b_step + j * b_col])
-                out[orow + j + 1] = out[orow + j + 1].plus(b.data[b.offset + i * b_step + (j + 1) * b_col])
-                out[orow + j + 2] = out[orow + j + 2].plus(b.data[b.offset + i * b_step + (j + 2) * b_col])
-                out[orow + j + 3] = out[orow + j + 3].plus(b.data[b.offset + i * b_step + (j + 3) * b_col])
+                out[orow + j] = out[orow + j].plus(b.data[b_row + j * b_col])
+                out[orow + j + 1] = out[orow + j + 1].plus(b.data[b_row + (j + 1) * b_col])
+                out[orow + j + 2] = out[orow + j + 2].plus(b.data[b_row + (j + 2) * b_col])
+                out[orow + j + 3] = out[orow + j + 3].plus(b.data[b_row + (j + 3) * b_col])
                 j = j + 4
             }
             while j < cols {
-                out[orow + j] = out[orow + j].plus(b.data[b.offset + i * b_step + j * b_col])
+                out[orow + j] = out[orow + j].plus(b.data[b_row + j * b_col])
                 j = j + 1
             }
         },
         .Minus => for i in 0..rows {
             let orow = i * cols
-            for j in 0..cols { out[orow + j] = out[orow + j].minus(b.data[b.offset + i * b_step + j * b_col]) }
+            let b_row = b.offset + i * b_step
+            for j in 0..cols { out[orow + j] = out[orow + j].minus(b.data[b_row + j * b_col]) }
         },
         .Times => for i in 0..rows {
             let orow = i * cols
-            for j in 0..cols { out[orow + j] = out[orow + j].times(b.data[b.offset + i * b_step + j * b_col]) }
+            let b_row = b.offset + i * b_step
+            for j in 0..cols { out[orow + j] = out[orow + j].times(b.data[b_row + j * b_col]) }
         },
         .Over => for i in 0..rows {
             let orow = i * cols
-            for j in 0..cols { out[orow + j] = out[orow + j].over(b.data[b.offset + i * b_step + j * b_col]) }
+            let b_row = b.offset + i * b_step
+            for j in 0..cols { out[orow + j] = out[orow + j].over(b.data[b_row + j * b_col]) }
         },
         .Larger => for i in 0..rows {
             let orow = i * cols
-            for j in 0..cols { out[orow + j] = out[orow + j].larger(b.data[b.offset + i * b_step + j * b_col]) }
+            let b_row = b.offset + i * b_step
+            for j in 0..cols { out[orow + j] = out[orow + j].larger(b.data[b_row + j * b_col]) }
         },
         .Smaller => for i in 0..rows {
             let orow = i * cols
-            for j in 0..cols { out[orow + j] = out[orow + j].smaller(b.data[b.offset + i * b_step + j * b_col]) }
+            let b_row = b.offset + i * b_step
+            for j in 0..cols { out[orow + j] = out[orow + j].smaller(b.data[b_row + j * b_col]) }
         },
     }
     Array { data: move out, dims: a.dims.clone() }
@@ -365,38 +371,44 @@ priv fn combine_left_transposed<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>
     match op {
         .Plus => for i in 0..rows {
             let orow = i * cols
+            let a_row = a.offset + i * a_step
             let j: u64 = 0
             while j + 4 <= cols {
-                out[orow + j] = a.data[a.offset + i * a_step + j * a_col].plus(out[orow + j])
-                out[orow + j + 1] = a.data[a.offset + i * a_step + (j + 1) * a_col].plus(out[orow + j + 1])
-                out[orow + j + 2] = a.data[a.offset + i * a_step + (j + 2) * a_col].plus(out[orow + j + 2])
-                out[orow + j + 3] = a.data[a.offset + i * a_step + (j + 3) * a_col].plus(out[orow + j + 3])
+                out[orow + j] = a.data[a_row + j * a_col].plus(out[orow + j])
+                out[orow + j + 1] = a.data[a_row + (j + 1) * a_col].plus(out[orow + j + 1])
+                out[orow + j + 2] = a.data[a_row + (j + 2) * a_col].plus(out[orow + j + 2])
+                out[orow + j + 3] = a.data[a_row + (j + 3) * a_col].plus(out[orow + j + 3])
                 j = j + 4
             }
             while j < cols {
-                out[orow + j] = a.data[a.offset + i * a_step + j * a_col].plus(out[orow + j])
+                out[orow + j] = a.data[a_row + j * a_col].plus(out[orow + j])
                 j = j + 1
             }
         },
         .Minus => for i in 0..rows {
             let orow = i * cols
-            for j in 0..cols { out[orow + j] = a.data[a.offset + i * a_step + j * a_col].minus(out[orow + j]) }
+            let a_row = a.offset + i * a_step
+            for j in 0..cols { out[orow + j] = a.data[a_row + j * a_col].minus(out[orow + j]) }
         },
         .Times => for i in 0..rows {
             let orow = i * cols
-            for j in 0..cols { out[orow + j] = a.data[a.offset + i * a_step + j * a_col].times(out[orow + j]) }
+            let a_row = a.offset + i * a_step
+            for j in 0..cols { out[orow + j] = a.data[a_row + j * a_col].times(out[orow + j]) }
         },
         .Over => for i in 0..rows {
             let orow = i * cols
-            for j in 0..cols { out[orow + j] = a.data[a.offset + i * a_step + j * a_col].over(out[orow + j]) }
+            let a_row = a.offset + i * a_step
+            for j in 0..cols { out[orow + j] = a.data[a_row + j * a_col].over(out[orow + j]) }
         },
         .Larger => for i in 0..rows {
             let orow = i * cols
-            for j in 0..cols { out[orow + j] = a.data[a.offset + i * a_step + j * a_col].larger(out[orow + j]) }
+            let a_row = a.offset + i * a_step
+            for j in 0..cols { out[orow + j] = a.data[a_row + j * a_col].larger(out[orow + j]) }
         },
         .Smaller => for i in 0..rows {
             let orow = i * cols
-            for j in 0..cols { out[orow + j] = a.data[a.offset + i * a_step + j * a_col].smaller(out[orow + j]) }
+            let a_row = a.offset + i * a_step
+            for j in 0..cols { out[orow + j] = a.data[a_row + j * a_col].smaller(out[orow + j]) }
         },
     }
     Array { data: move out, dims: a.dims.clone() }
