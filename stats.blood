@@ -225,9 +225,11 @@ pub fn Array.corrcoef(a: Array<f64>) -> Array<f64> from {} fails { Error } {
     let sd = [c.data[i * n + i].sqrt() for i in 0..n]
     let out = c.clone()
     for i in 0..n {
+        let row = i * n
+        let inv_sd = 1.0 / sd[i]
         for j in 0..i + 1 {
-            let val = std.f64.clamp(c.data[i * n + j] / sd[i] / sd[j], -1.0, 1.0)
-            out.data[i * n + j] = val
+            let val = std.f64.clamp(c.data[row + j] * inv_sd / sd[j], -1.0, 1.0)
+            out.data[row + j] = val
             out.data[j * n + i] = val
         }
     }
@@ -239,7 +241,7 @@ pub fn Array.bincount(a: Array<i64>, minlength: u64 = 0) -> Array<i64> from {} f
     for x in a.data { if x < 0 { fail Error.BadArgument { name: "a" } }; if x > top { top = x } }
     let n = (top + 1).to_u64()
     let out: Vec<i64> = Vec.filled(n, 0)
-    for x in a.data { out[x.to_u64()] = out[x.to_u64()] + 1 }
+    for x in a.data { let k = x.to_u64(); out[k] = out[k] + 1 }
     from_vec(move out, [n])?
 }
 /// Counts in `bins` equal ranges from the smallest to the largest value, and their edges.
