@@ -720,7 +720,7 @@ pub fn setxor1d<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> Array<T> from {
 }
 pub fn in1d<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> Array<bool> from {} fails { Error } { isin(a, b)? }
 pub fn isin<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> Array<bool> from {} fails { Error } {
-    let out: Vec<bool> = []
+    let out: Vec<bool> = Vec.with_capacity<bool>(a.data.len())
     for x in a.data {
         let hit = false
         for y in b.data { if x.same(y) { hit = true; break } }
@@ -731,16 +731,19 @@ pub fn isin<T: Elem + std.Copy>(a: Array<T>, b: Array<T>) -> Array<bool> from {}
 
 pub fn packbits(a: Array<u8>) -> Array<u8> from {} fails { Error } {
     let flat = a.flatten()?
-    let n = (flat.data.len() + 7) / 8
+    let n = (flat.data.len() + 7) >> 3
     let out: Vec<u8> = Vec.filled(n, 0)
     for i in 0..flat.data.len() {
-        if flat.data[i] != 0 { out[i / 8] = out[i / 8] | (1u8 << (7 - i % 8).to_u8()) }
+        if flat.data[i] != 0 {
+            let byte = i >> 3
+            out[byte] = out[byte] | (1u8 << (7 - (i & 7)).to_u8())
+        }
     }
     from_vec(move out, [n])?
 }
 pub fn unpackbits(a: Array<u8>) -> Array<u8> from {} fails { Error } {
     let flat = a.flatten()?
-    let out: Vec<u8> = []
+    let out: Vec<u8> = Vec.with_capacity<u8>(flat.data.len() * 8)
     for x in flat.data { for b in 0u64..8 { out.push(if (x >> (7 - b).to_u8()) & 1u8 == 1u8 { 1u8 } else { 0u8 }) } }
     let n = out.len()
     from_vec(move out, [n])?
@@ -757,13 +760,18 @@ priv fn convolve_mode(a: Array<f64>, v: Array<f64>, _mode: u64) -> Array<f64> fr
     if a.data.is_empty() || v.data.is_empty() { fail Error.Empty }
     let n = a.data.len() + v.data.len() - 1
     let out: Vec<f64> = Vec.filled(n, 0.0)
-    for i in 0..a.data.len() { for j in 0..v.data.len() { out[i + j] = out[i + j] + a.data[i] * v.data[j] } }
+    for i in 0..a.data.len() {
+        let ai = a.data[i]
+        for j in 0..v.data.len() { out[i + j] = out[i + j] + ai * v.data[j] }
+    }
     from_vec(move out, [n])?
 }
 pub fn bartlett(m: u64) -> Array<f64> from {} fails { Error } {
     if m == 0 { return from_vec([], [0])? }
     if m == 1 { return from_vec([1.0], [1])? }
-    from_vec([1.0 - ((i.to_f64() - (m - 1).to_f64() / 2.0) / ((m - 1).to_f64() / 2.0)).abs() for i in 0..m], [m])?
+    let half = (m - 1).to_f64() * 0.5
+    let inv_half = 1.0 / half
+    from_vec([1.0 - ((i.to_f64() - half) * inv_half).abs() for i in 0..m], [m])?
 }
 pub fn hanning(m: u64) -> Array<f64> from {} fails { Error } {
     window_cos(m, 0.5, 0.5)?
@@ -772,7 +780,8 @@ pub fn hamming(m: u64) -> Array<f64> from {} fails { Error } { window_cos(m, 0.5
 pub fn blackman(m: u64) -> Array<f64> from {} fails { Error } {
     if m == 0 { return from_vec([], [0])? }
     if m == 1 { return from_vec([1.0], [1])? }
-    from_vec([0.42 - 0.5 * (2.0 * std.f64.PI * i.to_f64() / (m - 1).to_f64()).cos() + 0.08 * (4.0 * std.f64.PI * i.to_f64() / (m - 1).to_f64()).cos() for i in 0..m], [m])?
+    let step = 2.0 * std.f64.PI / (m - 1).to_f64()
+    from_vec([0.42 - 0.5 * (step * i.to_f64()).cos() + 0.08 * (2.0 * step * i.to_f64()).cos() for i in 0..m], [m])?
 }
 pub fn kaiser(m: u64, beta: f64) -> Array<f64> from {} fails { Error } {
     if m == 0 { return from_vec([], [0])? }
@@ -785,15 +794,16 @@ pub fn kaiser(m: u64, beta: f64) -> Array<f64> from {} fails { Error } {
         args.push(beta * std.f64.max(1.0 - t * t, 0.0).sqrt())
     }
     let vals = i0(from_vec(move args, [m + 1])?)?
-    let i0b = vals.data[0]
+    let inv_i0b = 1.0 / vals.data[0]
     let out: Vec<f64> = Vec.with_capacity<f64>(m)
-    for i in 0..m { out.push(vals.data[i + 1] / i0b) }
+    for i in 0..m { out.push(vals.data[i + 1] * inv_i0b) }
     from_vec(move out, [m])?
 }
 priv fn window_cos(m: u64, a: f64, b: f64) -> Array<f64> from {} fails { Error } {
     if m == 0 { return from_vec([], [0])? }
     if m == 1 { return from_vec([1.0], [1])? }
-    from_vec([a - b * (2.0 * std.f64.PI * i.to_f64() / (m - 1).to_f64()).cos() for i in 0..m], [m])?
+    let step = 2.0 * std.f64.PI / (m - 1).to_f64()
+    from_vec([a - b * (step * i.to_f64()).cos() for i in 0..m], [m])?
 }
 
 pub fn apply_along_axis(a: Array<f64>, axis: i64, f: [f64] -> f64 from {}) -> Array<f64> from {} fails { Error } {
@@ -820,11 +830,13 @@ pub fn piecewise(a: Array<f64>, conds: [Array<bool>], funs: [Array<f64>]) -> Arr
 }
 pub fn fromfunction(shape: [u64], f: [u64] -> f64 from {}) -> Array<f64> from {} fails { Error } {
     let n = count(shape)?
-    let out: Vec<f64> = []
+    let rank = shape.len()
+    let out: Vec<f64> = Vec.with_capacity<f64>(n)
+    let idx: Vec<u64> = Vec.filled(rank, 0)
     for flat in 0..n {
-        let idx: Vec<u64> = [0u64 for _ in 0..shape.len()]
         let left = flat
-        for k in 0..shape.len() { let i = shape.len() - 1 - k; idx[i] = left % shape[i]; left = left / shape[i] }
+        let k = rank
+        while k > 0 { k -= 1; idx[k] = left % shape[k]; left = left / shape[k] }
         out.push(f(idx))
     }
     from_vec(move out, shape)?
@@ -848,7 +860,7 @@ pub fn fromstring(text: str) -> Array<f64> from {} fails { Error } {
 pub fn ravel_multi_index(indices: Array<i64>, dims: [u64]) -> Array<i64> from {} fails { Error } {
     if indices.dims.len() != 2 || indices.dims[0] != dims.len() { fail Error.ShapeMismatch { left: indices.dims.clone(), right: dims.to_vec() } }
     let cols = indices.dims[1]
-    let out: Vec<i64> = []
+    let out: Vec<i64> = Vec.with_capacity<i64>(cols)
     for c in 0..cols {
         let flat: i64 = 0
         for r in 0..dims.len() {
@@ -862,19 +874,21 @@ pub fn ravel_multi_index(indices: Array<i64>, dims: [u64]) -> Array<i64> from {}
 }
 pub fn unravel_index(indices: Array<i64>, dims: [u64]) -> Array<i64> from {} fails { Error } {
     let n = count(dims)?
-    let out: Vec<i64> = []
+    let rank = dims.len()
+    let out: Vec<i64> = Vec.with_capacity<i64>(indices.data.len() * rank)
+    let coords: Vec<i64> = Vec.filled(rank, 0)
     for x in indices.data {
         if x < 0 || x.to_u64() >= n { fail Error.OutOfBounds { index: x, len: n } }
         let left = x.to_u64()
-        let coords: Vec<i64> = Vec.filled(dims.len(), 0)
-        for k in 0..dims.len() {
-            let i = dims.len() - 1 - k
-            coords[i] = (left % dims[i]).to_i64()
-            left = left / dims[i]
+        let k = rank
+        while k > 0 {
+            k -= 1
+            coords[k] = (left % dims[k]).to_i64()
+            left = left / dims[k]
         }
         for c in coords { out.push(c) }
     }
-    from_vec(move out, [indices.data.len(), dims.len()])?
+    from_vec(move out, [indices.data.len(), rank])?
 }
 
 pub fn shape<T: Elem + std.Copy>(a: Array<T>) -> [u64] { a.shape() }
