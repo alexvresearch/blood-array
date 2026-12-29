@@ -66,9 +66,16 @@ pub fn Complex.times(a: Complex, b: Complex) -> Complex {
     Complex { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re }
 }
 pub fn Complex.over(a: Complex, b: Complex) -> Complex {
-    let d = b.re * b.re + b.im * b.im
-    if d == 0.0 { return Complex { re: a.re / b.re, im: a.im / b.im } }
-    Complex { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d }
+    if b.re == 0.0 && b.im == 0.0 { return Complex { re: a.re / b.re, im: a.im / b.im } }
+    if b.re.abs() >= b.im.abs() {
+        let r = b.im / b.re
+        let den = b.re + b.im * r
+        Complex { re: (a.re + a.im * r) / den, im: (a.im - a.re * r) / den }
+    } else {
+        let r = b.re / b.im
+        let den = b.im + b.re * r
+        Complex { re: (a.re * r + a.im) / den, im: (a.im * r - a.re) / den }
+    }
 }
 pub fn Complex.exp(z: Complex) -> Complex {
     let e = z.re.exp()
@@ -78,9 +85,12 @@ pub fn Complex.log(z: Complex) -> Complex { Complex { re: z.abs().ln(), im: z.ar
 pub fn Complex.sqrt(z: Complex) -> Complex {
     if z.re == 0.0 && z.im == 0.0 { return Complex.zero() }
     let r = z.abs()
-    let re = ((r + z.re) / 2.0).sqrt()
-    let im = ((r - z.re) / 2.0).sqrt().copysign(z.im)
-    Complex { re, im }
+    let w = (0.5 * (r + z.re.abs())).sqrt()
+    if z.re >= 0.0 {
+        Complex { re: w, im: z.im / (2.0 * w) }
+    } else {
+        Complex { re: z.im.abs() / (2.0 * w), im: w.copysign(z.im) }
+    }
 }
 
 impl Elem for f64 {

@@ -229,3 +229,15 @@ test "non-power-of-two fft matches dft and round-trips via bluestein" {
         assert (spec.values()[3].im - im).abs() < 1e-9
     }
 }
+
+test "complex division avoids overflow and sqrt avoids cancellation" {
+    let q = Complex.over(Complex { re: 3e200, im: 4e200 }, Complex { re: 1e200, im: 2e200 })
+    assert (q.re - 2.2).abs() < 1e-12 && (q.im + 0.4).abs() < 1e-12
+    let q2 = Complex.over(Complex { re: 3e-200, im: 4e-200 }, Complex { re: 1e-200, im: 2e-200 })
+    assert (q2.re - 2.2).abs() < 1e-12 && (q2.im + 0.4).abs() < 1e-12
+    let r = Complex.sqrt(Complex { re: -1.0, im: 1e-12 })
+    assert (r.re - 5e-13).abs() < 1e-22 && (r.im - 1.0).abs() < 1e-12
+    let r2 = Complex.sqrt(Complex { re: -1.0, im: -1e-12 })
+    assert (r2.re - 5e-13).abs() < 1e-22 && (r2.im + 1.0).abs() < 1e-12
+}
+
