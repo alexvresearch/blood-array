@@ -185,22 +185,32 @@ pub fn sinc(a: Array<f64>) -> Array<f64> from {} fails { Error } {
 pub fn i0(a: Array<f64>) -> Array<f64> from {} fails { Error } {
     a.view().map { x =>
         let ax = x.abs()
-        let acc: f64 = 1.0
-        let term: f64 = 1.0
-        for k in 1u64..25 { term = term * (ax / 2.0) * (ax / 2.0) / (k.to_f64() * k.to_f64()); acc = acc + term }
-        acc
+        if ax < 15.0 {
+            let z = 0.25 * ax * ax
+            let acc: f64 = 1.0
+            let term: f64 = 1.0
+            for k in 1u64..80 {
+                term = term * z / (k.to_f64() * k.to_f64())
+                acc = acc + term
+                if term < 1e-17 * acc { break }
+            }
+            acc
+        } else {
+            let t = 3.75 / ax
+            (ax.exp() / ax.sqrt()) * (0.39894228 + t * (0.01328592 + t * (0.00225319 + t * (-0.00157565 + t * (0.00916281 + t * (-0.02057706 + t * (0.02635537 + t * (-0.01647633 + t * 0.00392377))))))))
+        }
     }?
 }
 pub fn logaddexp(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } {
     a.view().zip(b.view()) { x, y =>
         let m = if x > y { x } else { y }
-        if !m.is_finite() { m } else { m + ((x - m).exp() + (y - m).exp()).ln() }
+        if !m.is_finite() { m } else { m + (-(x - y).abs()).exp().log1p() }
     }?
 }
 pub fn logaddexp2(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } {
     a.view().zip(b.view()) { x, y =>
         let m = if x > y { x } else { y }
-        if !m.is_finite() { m } else { m + ((x - m).exp2() + (y - m).exp2()).log2() }
+        if !m.is_finite() { m } else { m + (-(x - y).abs()).exp2().log1p() / (2.0f64).ln() }
     }?
 }
 pub fn nan_to_num(a: Array<f64>, nan: f64 = 0.0, posinf: f64 = 1.7976931348623157e308, neginf: f64 = -1.7976931348623157e308) -> Array<f64> from {} fails { Error } {
@@ -744,11 +754,18 @@ pub fn blackman(m: u64) -> Array<f64> from {} fails { Error } {
 pub fn kaiser(m: u64, beta: f64) -> Array<f64> from {} fails { Error } {
     if m == 0 { return from_vec([], [0])? }
     if m == 1 { return from_vec([1.0], [1])? }
-    let i0b = i0(from_vec([beta], [1])?)?.data[0]
-    from_vec([
-        i0(from_vec([beta * (1.0 - ((2.0 * i.to_f64() / (m - 1).to_f64()) - 1.0).pow(2.0)).sqrt()], [1])?)?.data[0] / i0b
-        for i in 0..m
-    ], [m])?
+    let inv = 2.0 / (m - 1).to_f64()
+    let args: Vec<f64> = Vec.with_capacity<f64>(m + 1)
+    args.push(beta)
+    for i in 0..m {
+        let t = i.to_f64() * inv - 1.0
+        args.push(beta * std.f64.max(1.0 - t * t, 0.0).sqrt())
+    }
+    let vals = i0(from_vec(move args, [m + 1])?)?
+    let i0b = vals.data[0]
+    let out: Vec<f64> = Vec.with_capacity<f64>(m)
+    for i in 0..m { out.push(vals.data[i + 1] / i0b) }
+    from_vec(move out, [m])?
 }
 priv fn window_cos(m: u64, a: f64, b: f64) -> Array<f64> from {} fails { Error } {
     if m == 0 { return from_vec([], [0])? }
