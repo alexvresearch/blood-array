@@ -251,3 +251,23 @@ test "arccosh handles large values and values near one" {
     assert (v[1] - (2.0 * eps).sqrt()).abs() < 1e-12
 }
 
+test "busday_count and busday_offset match naive stepping across weekends" {
+    for start in -10i64..10 {
+        for stop in start - 2..start + 18 {
+            let want: i64 = 0
+            let d = start
+            while d < stop { if is_busday(d) { want = want + 1 }; d = d + 1 }
+            assert busday_count(start, stop) == want
+        }
+        for off in -12i64..13 {
+            let want = start
+            let left = off
+            let step: i64 = if off >= 0 { 1 } else { -1 }
+            while left != 0 {
+                want = want + step
+                if is_busday(want) { left = left - step }
+            }
+            assert busday_offset(start, off) == want
+        }
+    }
+}

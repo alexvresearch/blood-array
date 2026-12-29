@@ -942,30 +942,20 @@ pub fn issubdtype(kind: str, group: str) -> bool {
     false
 }
 
-priv fn digit_chars() -> Vec<std.text.Char> {
-    let out: Vec<std.text.Char> = []
-    for c in "0123456789abcdefghijklmnopqrstuvwxyz".chars() { out.push(c) }
-    move out
-}
-priv fn reverse_str(s: str) -> str {
-    let chars: Vec<std.text.Char> = []
-    for c in s.chars() { chars.push(c) }
-    let out = ""
-    let i = chars.len()
-    while i > 0 { i = i - 1; out.push_char(chars[i]) }
-    move out
-}
 pub fn base_repr(n: u64, base: u64 = 2) -> str fails { Error } {
     if base < 2 || base > 36 { fail Error.BadArgument { name: "base" } }
     if n == 0 { return "0" }
-    let digits = digit_chars()
-    let out = ""
+    let rev: Vec<u32> = []
     let v = n
     while v > 0 {
-        out.push_char(digits[v % base])
+        let d = v % base
+        rev.push((if d < 10 { 48 + d } else { 87 + d }).to_u32())
         v = v / base
     }
-    reverse_str(out)
+    let out = ""
+    let i = rev.len()
+    while i > 0 { i = i - 1; std.text.push_scalar(mut out, rev[i]) }
+    move out
 }
 
 pub fn binary_repr(n: i64, width: u64 = 0) -> str {
@@ -1054,11 +1044,13 @@ pub fn polyval(p: Array<f64>, x: Array<f64>) -> Array<f64> from {} fails { Error
 pub fn polyadd(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } { poly_join(a, b, true)? }
 pub fn polysub(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } { poly_join(a, b, false)? }
 priv fn poly_join(a: Array<f64>, b: Array<f64>, add: bool) -> Array<f64> from {} fails { Error } {
-    let n = std.num.max(a.data.len(), b.data.len())
-    let out: Vec<f64> = []
+    let na = a.data.len()
+    let nb = b.data.len()
+    let n = std.num.max(na, nb)
+    let out: Vec<f64> = Vec.with_capacity<f64>(n)
     for i in 0..n {
-        let x = if i + a.data.len() < n { 0.0 } else { a.data[i + a.data.len() - n] }
-        let y = if i + b.data.len() < n { 0.0 } else { b.data[i + b.data.len() - n] }
+        let x = if i + na < n { 0.0 } else { a.data[i + na - n] }
+        let y = if i + nb < n { 0.0 } else { b.data[i + nb - n] }
         out.push(if add { x + y } else { x - y })
     }
     from_vec(move out, [n])?
@@ -1067,7 +1059,10 @@ pub fn polymul(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error
     if a.data.is_empty() || b.data.is_empty() { return from_vec([], [0])? }
     let n = a.data.len() + b.data.len() - 1
     let out: Vec<f64> = Vec.filled(n, 0.0)
-    for i in 0..a.data.len() { for j in 0..b.data.len() { out[i + j] = out[i + j] + a.data[i] * b.data[j] } }
+    for i in 0..a.data.len() {
+        let ai = a.data[i]
+        for j in 0..b.data.len() { out[i + j] = out[i + j] + ai * b.data[j] }
+    }
     from_vec(move out, [n])?
 }
 pub fn polyder(p: Array<f64>, m: u64 = 1) -> Array<f64> from {} fails { Error } {
@@ -1075,7 +1070,7 @@ pub fn polyder(p: Array<f64>, m: u64 = 1) -> Array<f64> from {} fails { Error } 
     for _ in 0..m {
         if out.data.len() <= 1 { return from_vec([0.0], [1])? }
         let n = out.data.len()
-        let next: Vec<f64> = []
+        let next: Vec<f64> = Vec.with_capacity<f64>(n - 1)
         for i in 0..n - 1 { next.push(out.data[i] * (n - 1 - i).to_f64()) }
         out = from_vec(move next, [n - 1])?
     }
@@ -1085,7 +1080,7 @@ pub fn polyint(p: Array<f64>, m: u64 = 1, k: f64 = 0.0) -> Array<f64> from {} fa
     let out = owned(p)
     for _ in 0..m {
         let n = out.data.len()
-        let next: Vec<f64> = []
+        let next: Vec<f64> = Vec.with_capacity<f64>(n + 1)
         for i in 0..n { next.push(out.data[i] / (n - i).to_f64()) }
         next.push(k)
         out = from_vec(move next, [n + 1])?
@@ -1098,9 +1093,11 @@ pub fn polydiv(a: Array<f64>, b: Array<f64>) -> (Array<f64>, Array<f64>) from {}
     if a.data.len() < b.data.len() { return (from_vec([0.0], [1])?, owned(a)) }
     let qn = a.data.len() - b.data.len() + 1
     let q: Vec<f64> = Vec.filled(qn, 0.0)
+    let inv_b0 = 1.0 / b.data[0]
     for i in 0..qn {
-        q[i] = r[i] / b.data[0]
-        for j in 0..b.data.len() { r[i + j] = r[i + j] - q[i] * b.data[j] }
+        let qi = r[i] * inv_b0
+        q[i] = qi
+        for j in 0..b.data.len() { r[i + j] = r[i + j] - qi * b.data[j] }
     }
     let rem = r.len() - qn
     (from_vec(move q, [qn])?, from_vec(r[qn..r.len()].to_vec(), [if rem == 0 { 1 } else { rem }])?)
@@ -1116,7 +1113,8 @@ pub fn roots(p: Array<f64>) -> Array<Complex> from {} fails { Error } {
     if n == 0 { return from_vec([], [0])? }
     if p.data[0] == 0.0 { fail Error.BadArgument { name: "p" } }
     let c = zeros([n, n])?
-    for i in 0..n { c.data[i * n] = -p.data[i + 1] / p.data[0] }
+    let inv_p0 = -1.0 / p.data[0]
+    for i in 0..n { c.data[i * n] = p.data[i + 1] * inv_p0 }
     for i in 0..n - 1 { c.data[i * n + i + 1] = 1.0 }
     eigvals(c)?
 }
@@ -1155,15 +1153,28 @@ pub fn is_busday(day: i64) -> bool {
     w < 5
 }
 pub fn busday_count(start: i64, stop: i64) -> i64 {
-    let n: i64 = 0
-    let d = start
-    while d < stop { if is_busday(d) { n = n + 1 }; d = d + 1 }
+    let span = stop - start
+    if span <= 0 { return 0 }
+    let full = span / 7
+    let rem = span % 7
+    let n = full * 5
+    let w = ((start % 7) + 7 + 3) % 7
+    for _ in 0..rem {
+        if w < 5 { n = n + 1 }
+        w = if w == 6 { 0 } else { w + 1 }
+    }
     n
 }
 pub fn busday_offset(day: i64, offset: i64) -> i64 {
+    if offset == 0 { return day }
     let d = day
     let left = offset
-    let step = if offset >= 0 { 1 } else { -1 }
+    let step = if offset > 0 { 1 } else { -1 }
+    let mag = if offset > 0 { offset } else { -offset }
+    // Keep at least one step for the loop so weekend starts never stop on a weekend.
+    let weeks = (mag - 1) / 5
+    d = d + step * weeks * 7
+    left = left - step * weeks * 5
     while left != 0 {
         d = d + step
         if is_busday(d) { left = left - step }
