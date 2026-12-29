@@ -189,3 +189,18 @@ test "sum min and max cover every length" {
         }
     }
 }
+
+test "logistic uses one uniform draw and geometric at 1 returns ones" {
+    let g = Generator.new(42)
+    let x = g.logistic(0.0, 1.0, [20000])?
+    let v = x.values()
+    let mean: f64 = 0.0
+    for t in v { mean += t }
+    mean /= v.len().to_f64()
+    let var: f64 = 0.0
+    for t in v { let d = t - mean; var += d * d }
+    var /= v.len().to_f64()
+    assert var > 3.0 && var < 3.6
+    let ones = g.geometric(1.0, [8])?
+    for t in ones.values() { assert t == 1 }
+}

@@ -80,10 +80,12 @@ pub fn Generator.laplace(mut g: Generator, loc: f64, scale: f64, shape: [u64]) -
 }
 pub fn Generator.logistic(mut g: Generator, loc: f64, scale: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
     let n = count(shape)?
-    from_vec([
-        loc + scale * (std.num.max(g.unit(), 1e-16) / std.num.max(1.0 - g.unit(), 1e-16)).ln()
-        for _ in 0..n
-    ], shape)?
+    let out: Vec<f64> = Vec.with_capacity<f64>(n)
+    for _ in 0..n {
+        let u = g.unit()
+        out.push(loc + scale * (std.num.max(u, 1e-16) / std.num.max(1.0 - u, 1e-16)).ln())
+    }
+    from_vec(move out, shape)?
 }
 pub fn Generator.gumbel(mut g: Generator, loc: f64, scale: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
     let n = count(shape)?
@@ -154,7 +156,9 @@ pub fn Generator.poisson(mut g: Generator, lam: f64, shape: [u64]) -> Array<i64>
 pub fn Generator.geometric(mut g: Generator, p: f64, shape: [u64]) -> Array<i64> from {} fails { Error } {
     if !(p > 0.0 && p <= 1.0) { fail Error.BadArgument { name: "p" } }
     let n = count(shape)?
-    from_vec([(std.num.max(g.unit(), 1e-16).ln() / (1.0 - p).ln()).ceil().to_i64() for _ in 0..n], shape)?
+    if p == 1.0 { return from_vec([1i64 for _ in 0..n], shape)? }
+    let denom = (-p).log1p()
+    from_vec([(std.num.max(g.unit(), 1e-16).ln() / denom).ceil().to_i64() for _ in 0..n], shape)?
 }
 pub fn Generator.gamma(mut g: Generator, shape_a: f64, scale: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
     if !(shape_a > 0.0 && scale > 0.0) { fail Error.BadArgument { name: "shape" } }
@@ -400,7 +404,7 @@ pub fn Generator.logseries(mut g: Generator, p: f64, shape: [u64]) -> Array<i64>
     if !(p > 0.0 && p < 1.0) { fail Error.BadArgument { name: "p" } }
     let n = count(shape)?
     let out: Vec<i64> = []
-    let denom = (1.0 - p).ln()
+    let denom = (-p).log1p()
     for _ in 0..n {
         let u = g.unit()
         let acc: f64 = 0.0
