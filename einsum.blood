@@ -75,22 +75,22 @@ priv fn einsum_general(ia: str, ib: str, oc: str, a: Array<f64>, b: Array<f64>) 
     }
     let total_out = count(out_dims)?
     let out: Vec<f64> = Vec.filled(total_out, 0.0)
-    let a_strides = row_major(a.dims)
-    let b_strides = row_major(b.dims)
-    let out_strides = row_major(out_dims)
+    let a_strides: Vec<u64> = [s.to_u64() for s in row_major(a.dims)]
+    let b_strides: Vec<u64> = [s.to_u64() for s in row_major(b.dims)]
+    let out_strides: Vec<u64> = [s.to_u64() for s in row_major(out_dims)]
     let n_all = count(size)?
     let index: Vec<u64> = [0u64 for _ in 0..size.len()]
     for _flat in 0..n_all {
         let ai: u64 = 0
-        for i in 0..ia_pos.len() { ai += index[ia_pos[i]] * a_strides[i].to_u64() }
+        for i in 0..ia_pos.len() { ai += index[ia_pos[i]] * a_strides[i] }
         let bi: u64 = 0
-        for i in 0..ib_pos.len() { bi += index[ib_pos[i]] * b_strides[i].to_u64() }
+        for i in 0..ib_pos.len() { bi += index[ib_pos[i]] * b_strides[i] }
         let prod = a.data[ai] * b.data[bi]
         if out_pos.is_empty() {
             out[0] = out[0] + prod
         } else {
             let oi: u64 = 0
-            for i in 0..out_pos.len() { oi += index[out_pos[i]] * out_strides[i].to_u64() }
+            for i in 0..out_pos.len() { oi += index[out_pos[i]] * out_strides[i] }
             out[oi] = out[oi] + prod
         }
         if !advance(mut index, size) { break }

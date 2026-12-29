@@ -3,7 +3,7 @@ namespace arr
 
 pub fn complex_array(re: Array<f64>, im: Array<f64>) -> Array<Complex> from {} fails { Error } {
     if re.dims != im.dims { fail Error.ShapeMismatch { left: re.dims.clone(), right: im.dims.clone() } }
-    let out: Vec<Complex> = []
+    let out: Vec<Complex> = Vec.with_capacity<Complex>(re.data.len())
     for i in 0..re.data.len() { out.push(Complex { re: re.data[i], im: im.data[i] }) }
     from_vec(move out, re.dims)?
 }
