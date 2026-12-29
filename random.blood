@@ -176,11 +176,13 @@ priv fn gamma_draw(mut g: Generator, a: f64) -> f64 {
     let c = 1.0 / (9.0 * d).sqrt()
     loop {
         let x = g.normal_one()
-        let v = (1.0 + c * x).pow(3.0)
+        let t = 1.0 + c * x
+        let v = t * t * t
         if v <= 0.0 { continue }
         let u = g.unit()
-        if u < 1.0 - 0.0331 * x.pow(4.0) { return d * v }
-        if u.ln() < 0.5 * x * x + d * (1.0 - v + v.ln()) { return d * v }
+        let x2 = x * x
+        if u < 1.0 - 0.0331 * x2 * x2 { return d * v }
+        if u.ln() < 0.5 * x2 + d * (1.0 - v + v.ln()) { return d * v }
     }
     0.0
 }
