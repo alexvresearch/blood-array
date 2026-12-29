@@ -105,10 +105,13 @@ priv fn View.triangle<T: Elem + std.Copy>(v: View<T>, k: i64, lower: bool) -> Ar
     if v.dims.len() != 2 { fail Error.BadAxis { axis: 1, ndim: v.dims.len() } }
     let out = v.to_array()?
     let cols = v.dims[1]
-    for i in 0..v.dims[0] { for j in 0..cols {
-        let d = j.to_i64() - i.to_i64()
-        if if lower { d > k } else { d < k } { out.data[i * cols + j] = Elem.zero<T>() }
-    } }
+    for i in 0..v.dims[0] {
+        let base = i * cols
+        for j in 0..cols {
+            let d = j.to_i64() - i.to_i64()
+            if if lower { d > k } else { d < k } { out.data[base + j] = Elem.zero<T>() }
+        }
+    }
     move out
 }
 /// A square matrix with these values on diagonal `k`.
@@ -236,7 +239,7 @@ pub fn Array.interp(x: Array<f64>, xp: Array<f64>, fp: Array<f64>) -> Array<f64>
     let n = xp.data.len()
     if n == 0 || n != fp.data.len() { fail Error.BadLength { expected: n, actual: fp.data.len() } }
     let at = xp.searchsorted(x, true)?
-    let out: Vec<f64> = []
+    let out: Vec<f64> = Vec.with_capacity<f64>(x.data.len())
     for i in 0..x.data.len() {
         let t = x.data[i]
         let k = at.data[i].to_u64()
