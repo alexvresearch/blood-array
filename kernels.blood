@@ -4,7 +4,7 @@ namespace arr
 /// The shape two operands broadcast to.
 pub fn broadcast_shape(a: [u64], b: [u64]) -> Vec<u64> fails { Error } {
     let n = std.num.max(a.len(), b.len())
-    let out: Vec<u64> = []
+    let out: Vec<u64> = Vec.with_capacity<u64>(n)
     for i in 0..n {
         let x = if i + a.len() < n { 1 } else { a[i + a.len() - n] }
         let y = if i + b.len() < n { 1 } else { b[i + b.len() - n] }
