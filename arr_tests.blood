@@ -241,3 +241,13 @@ test "complex division avoids overflow and sqrt avoids cancellation" {
     assert (r2.re - 5e-13).abs() < 1e-22 && (r2.im + 1.0).abs() < 1e-12
 }
 
+test "arccosh handles large values and values near one" {
+    let x: f64 = 1.0 + 1e-12
+    let eps = x - 1.0
+    let a = from_vec<f64>([1e200, x], [2])?
+    let b = a.arccosh()?
+    let v = b.values()
+    assert (v[0] - (1e200f64.ln() + 2.0f64.ln())).abs() < 1e-12
+    assert (v[1] - (2.0 * eps).sqrt()).abs() < 1e-12
+}
+

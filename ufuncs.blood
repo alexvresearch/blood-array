@@ -39,7 +39,7 @@ pub fn View.tanh<T: Elem + Num + Real + std.Copy>(v: View<T>) -> Array<T> from {
 pub fn Array.tanh<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.view().tanh()? }
 pub fn View.arcsinh<T: Elem + Num + Real + std.Copy>(v: View<T>) -> Array<T> from {} fails { Error } { v.map { t => let x = t.to_float(); Elem.of_float<T>(arcsinh_of(x)) }? }
 pub fn Array.arcsinh<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.view().arcsinh()? }
-pub fn View.arccosh<T: Elem + Num + Real + std.Copy>(v: View<T>) -> Array<T> from {} fails { Error } { v.map { t => let x = t.to_float(); Elem.of_float<T>((x + (x - 1.0).sqrt() * (x + 1.0).sqrt()).ln()) }? }
+pub fn View.arccosh<T: Elem + Num + Real + std.Copy>(v: View<T>) -> Array<T> from {} fails { Error } { v.map { t => let x = t.to_float(); Elem.of_float<T>(arccosh_of(x)) }? }
 pub fn Array.arccosh<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.view().arccosh()? }
 pub fn View.arctanh<T: Elem + Num + Real + std.Copy>(v: View<T>) -> Array<T> from {} fails { Error } { v.map { t => let x = t.to_float(); Elem.of_float<T>(0.5 * (2.0 * x / (1.0 - x)).log1p()) }? }
 pub fn Array.arctanh<T: Elem + Num + Real + std.Copy>(a: Array<T>) -> Array<T> from {} fails { Error } { a.view().arctanh()? }
@@ -62,6 +62,10 @@ priv fn arcsinh_of(x: f64) -> f64 {
     let a = x.abs()
     let r = if a > 1e150 { a.ln() + (2.0f64).ln() } else { (a + a * a / (1.0 + (a * a + 1.0).sqrt())).log1p() }
     r.copysign(x)
+}
+
+priv fn arccosh_of(x: f64) -> f64 {
+    if x > 1e150 { x.ln() + (2.0f64).ln() } else { ((x - 1.0) + (x - 1.0).sqrt() * (x + 1.0).sqrt()).log1p() }
 }
 
 /// Rounds to `decimals` places, with halves going to the even digit.
