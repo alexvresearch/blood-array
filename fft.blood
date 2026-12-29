@@ -55,10 +55,47 @@ priv fn dft(input: [Complex], inverse: bool) -> Vec<Complex> {
     move out
 }
 
+priv fn next_pow2(n: u64) -> u64 {
+    let p: u64 = 1
+    while p < n { p = p << 1 }
+    p
+}
+
+priv fn fft_bluestein(input: [Complex], inverse: bool) -> Vec<Complex> {
+    let n = input.len()
+    let m = next_pow2(2 * n - 1)
+    let sign = if inverse { 1.0 } else { -1.0 }
+    let tw: Vec<Complex> = Vec.with_capacity<Complex>(n)
+    for k in 0..n {
+        let sq = (k * k) % (2 * n)
+        let ang = sign * std.f64.PI * sq.to_f64() / n.to_f64()
+        tw.push(Complex { re: ang.cos(), im: ang.sin() })
+    }
+    let a: Vec<Complex> = Vec.filled(m, Complex.zero())
+    let b: Vec<Complex> = Vec.filled(m, Complex.zero())
+    for k in 0..n {
+        a[k] = Complex.times(input[k], tw[k])
+        b[k] = Complex.conj(tw[k])
+        if k > 0 { b[m - k] = b[k] }
+    }
+    let fa = fft_radix2(move a, false)
+    let fb = fft_radix2(move b, false)
+    for k in 0..m { fa[k] = Complex.times(fa[k], fb[k]) }
+    let c = fft_radix2(move fa, true)
+    let inv_m = 1.0 / m.to_f64()
+    let out: Vec<Complex> = Vec.with_capacity<Complex>(n)
+    for k in 0..n {
+        let ck = Complex { re: c[k].re * inv_m, im: c[k].im * inv_m }
+        out.push(Complex.times(ck, tw[k]))
+    }
+    move out
+}
+
 priv fn fft_1d(input: [Complex], inverse: bool) -> Vec<Complex> {
     let n = input.len()
     if n <= 1 { return input.to_vec() }
     if is_pow2(n) { return fft_radix2(input.to_vec(), inverse) }
+    if n > 32 { return fft_bluestein(input, inverse) }
     dft(input, inverse)
 }
 
