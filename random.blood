@@ -215,11 +215,13 @@ pub fn Generator.standard_cauchy(mut g: Generator, shape: [u64]) -> Array<f64> f
 }
 pub fn Generator.standard_t(mut g: Generator, df: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
     let n = count(shape)?
-    let out: Vec<f64> = []
+    let out: Vec<f64> = Vec.with_capacity<f64>(n)
+    let half_df = df * 0.5
+    let inv_df = 2.0 / df
     for _ in 0..n {
         let z = g.normal_one()
-        let v = gamma_draw(mut g, df / 2.0) * 2.0
-        out.push(z / (v / df).sqrt())
+        let v = gamma_draw(mut g, half_df)
+        out.push(z / (v * inv_df).sqrt())
     }
     from_vec(move out, shape)?
 }
@@ -229,13 +231,14 @@ pub fn Generator.lognormal(mut g: Generator, mean: f64, sigma: f64, shape: [u64]
 pub fn Generator.noncentral_chisquare(mut g: Generator, df: f64, nonc: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
     if !(df > 0.0 && nonc >= 0.0) { fail Error.BadArgument { name: "df" } }
     let n = count(shape)?
-    let out: Vec<f64> = []
+    let out: Vec<f64> = Vec.with_capacity<f64>(n)
+    let root_nc = nonc.sqrt()
+    let half_dfm1 = (df - 1.0) * 0.5
     for _ in 0..n {
+        let z = g.normal_one() + root_nc
         if df > 1.0 {
-            let z = g.normal_one() + nonc.sqrt()
-            out.push(z * z + gamma_draw(mut g, (df - 1.0) / 2.0) * 2.0)
+            out.push(z * z + gamma_draw(mut g, half_dfm1) * 2.0)
         } else {
-            let z = g.normal_one() + nonc.sqrt()
             out.push(z * z)
         }
     }
@@ -245,31 +248,40 @@ pub fn Generator.noncentral_f(mut g: Generator, d1: f64, d2: f64, nonc: f64, sha
     if !(d1 > 0.0 && d2 > 0.0 && nonc >= 0.0) { fail Error.BadArgument { name: "d1" } }
     let n = count(shape)?
     let num = g.noncentral_chisquare(d1, nonc, shape)?
-    let out: Vec<f64> = []
+    let out: Vec<f64> = Vec.with_capacity<f64>(n)
+    let half_d2 = d2 * 0.5
+    let scale = d2 / (2.0 * d1)
     for i in 0..n {
-        let den = gamma_draw(mut g, d2 / 2.0) * 2.0
-        out.push((num.data[i] / d1) / (den / d2))
+        let den = gamma_draw(mut g, half_d2)
+        out.push(num.data[i] / den * scale)
     }
     from_vec(move out, shape)?
 }
 pub fn Generator.f(mut g: Generator, d1: f64, d2: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
     let n = count(shape)?
-    let out: Vec<f64> = []
+    let out: Vec<f64> = Vec.with_capacity<f64>(n)
+    let half_d1 = d1 * 0.5
+    let half_d2 = d2 * 0.5
+    let scale = d2 / d1
     for _ in 0..n {
-        let x = gamma_draw(mut g, d1 / 2.0) * 2.0
-        let y = gamma_draw(mut g, d2 / 2.0) * 2.0
-        out.push((x / d1) / (y / d2))
+        let x = gamma_draw(mut g, half_d1)
+        let y = gamma_draw(mut g, half_d2)
+        out.push((x / y) * scale)
     }
     from_vec(move out, shape)?
 }
 pub fn Generator.wald(mut g: Generator, mean: f64, scale: f64, shape: [u64]) -> Array<f64> from {} fails { Error } {
     let n = count(shape)?
-    let out: Vec<f64> = []
+    let out: Vec<f64> = Vec.with_capacity<f64>(n)
+    let mean2 = mean * mean
+    let half_inv_s = 0.5 / scale
+    let mean_half_inv_s = mean * half_inv_s
+    let four_ms = 4.0 * mean * scale
     for _ in 0..n {
         let z = g.normal_one()
         let y = z * z
-        let x = mean + mean * mean * y / (2.0 * scale) - mean / (2.0 * scale) * (4.0 * mean * scale * y + mean * mean * y * y).sqrt()
-        out.push(if g.unit() <= mean / (mean + x) { x } else { mean * mean / x })
+        let x = mean + mean2 * y * half_inv_s - mean_half_inv_s * (four_ms * y + mean2 * y * y).sqrt()
+        out.push(if g.unit() <= mean / (mean + x) { x } else { mean2 / x })
     }
     from_vec(move out, shape)?
 }
@@ -279,7 +291,7 @@ pub fn Generator.vonmises(mut g: Generator, mu: f64, kappa: f64, shape: [u64]) -
     let a = 1.0 + (1.0 + 4.0 * kappa * kappa).sqrt()
     let b = (a - (2.0 * a).sqrt()) / (2.0 * kappa)
     let r = (1.0 + b * b) / (2.0 * b)
-    let out: Vec<f64> = []
+    let out: Vec<f64> = Vec.with_capacity<f64>(n)
     for _ in 0..n {
         let f = loop {
             let u1 = g.unit()
