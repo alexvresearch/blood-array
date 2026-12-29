@@ -40,8 +40,6 @@ pub fn einsum(spec: str, a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fai
 priv fn einsum_general(ia: str, ib: str, oc: str, a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error } {
     // Collect unique labels.
     let labels: Vec<u8> = []
-    let take = letters("$ia$ib$oc")
-    let _ = take
     for i in 0..ia.len() { let c = ia.byte(i); if !labels.contains(c) { labels.push(c) } }
     for i in 0..ib.len() { let c = ib.byte(i); if !labels.contains(c) { labels.push(c) } }
     let size: Vec<u64> = []
@@ -64,29 +62,38 @@ priv fn einsum_general(ia: str, ib: str, oc: str, a: Array<f64>, b: Array<f64>) 
     } else {
         [oc.byte(i) for i in 0..oc.len()]
     }
-    let out_dims: Vec<u64> = []
-    for c in out_labels { out_dims.push(size[label_at(labels, c)?]) }
+    let ia_pos: Vec<u64> = Vec.with_capacity<u64>(ia.len())
+    for i in 0..ia.len() { ia_pos.push(label_at(labels, ia.byte(i))?) }
+    let ib_pos: Vec<u64> = Vec.with_capacity<u64>(ib.len())
+    for i in 0..ib.len() { ib_pos.push(label_at(labels, ib.byte(i))?) }
+    let out_pos: Vec<u64> = Vec.with_capacity<u64>(out_labels.len())
+    let out_dims: Vec<u64> = Vec.with_capacity<u64>(out_labels.len())
+    for c in out_labels {
+        let pos = label_at(labels, c)?
+        out_pos.push(pos)
+        out_dims.push(size[pos])
+    }
     let total_out = count(out_dims)?
     let out: Vec<f64> = Vec.filled(total_out, 0.0)
-    let dims_all = size.clone()
-    let n_all = count(dims_all)?
-    let index: Vec<u64> = [0u64 for _ in 0..dims_all.len()]
+    let a_strides = row_major(a.dims)
+    let b_strides = row_major(b.dims)
+    let out_strides = row_major(out_dims)
+    let n_all = count(size)?
+    let index: Vec<u64> = [0u64 for _ in 0..size.len()]
     for _flat in 0..n_all {
-        let ia_idx: Vec<u64> = []
-        for i in 0..ia.len() { ia_idx.push(index[label_at(labels, ia.byte(i))?]) }
-        let ib_idx: Vec<u64> = []
-        for i in 0..ib.len() { ib_idx.push(index[label_at(labels, ib.byte(i))?]) }
-        let va = a.get(ia_idx)?
-        let vb = b.get(ib_idx)?
-        if out_labels.is_empty() {
-            out[0] = out[0] + va * vb
+        let ai: u64 = 0
+        for i in 0..ia_pos.len() { ai += index[ia_pos[i]] * a_strides[i].to_u64() }
+        let bi: u64 = 0
+        for i in 0..ib_pos.len() { bi += index[ib_pos[i]] * b_strides[i].to_u64() }
+        let prod = a.data[ai] * b.data[bi]
+        if out_pos.is_empty() {
+            out[0] = out[0] + prod
         } else {
-            let oidx: Vec<u64> = []
-            for c in out_labels { oidx.push(index[label_at(labels, c)?]) }
-            let at = locate(out_dims, row_major(out_dims), oidx)?
-            out[at.to_u64()] = out[at.to_u64()] + va * vb
+            let oi: u64 = 0
+            for i in 0..out_pos.len() { oi += index[out_pos[i]] * out_strides[i].to_u64() }
+            out[oi] = out[oi] + prod
         }
-        if !advance(mut index, dims_all) { break }
+        if !advance(mut index, size) { break }
     }
     from_vec(move out, out_dims)?
 }
