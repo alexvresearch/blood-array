@@ -56,10 +56,15 @@ pub fn View.dot<T: Elem + Num + std.Copy>(a: View<T>, b: View<T>) -> Array<T> fr
     let m = if a.dims.len() == 2 { a.dims[0] } else { 1 }
     let n = if b.dims.len() == 2 { b.dims[1] } else { 1 }
     let out = zeros_of<T>([m, n])?
-    for i in 0..m { for t in 0..k {
-        let s = x.data[i * k + t]
-        for j in 0..n { out.data[i * n + j] = out.data[i * n + j].plus(s.times(y.data[t * n + j])) }
-    } }
+    for i in 0..m {
+        let out_row = i * n
+        let x_row = i * k
+        for t in 0..k {
+            let s = x.data[x_row + t]
+            let y_row = t * n
+            for j in 0..n { out.data[out_row + j] = out.data[out_row + j].plus(s.times(y.data[y_row + j])) }
+        }
+    }
     let dims: Vec<u64> = []
     if a.dims.len() == 2 { dims.push(m) }
     if b.dims.len() == 2 { dims.push(n) }
@@ -103,20 +108,24 @@ priv fn lu(a: Array<f64>) -> (Vec<f64>, Vec<u64>, f64) fails { Error } {
     let sign: f64 = 1.0
     for k in 0..n {
         let p = k
+        let kk = k * n
         for i in k + 1..n { if f[i * n + k].abs() > f[p * n + k].abs() { p = i } }
         if p != k {
-            for j in 0..n { let t = f[k * n + j]; f[k * n + j] = f[p * n + j]; f[p * n + j] = t }
+            let pp = p * n
+            for j in 0..n { let t = f[kk + j]; f[kk + j] = f[pp + j]; f[pp + j] = t }
             let t = order[k]
             order[k] = order[p]
             order[p] = t
             sign = -sign
         }
-        let pivot = f[k * n + k]
+        let pivot = f[kk + k]
         if pivot == 0.0 { continue }
+        let inv_p = 1.0 / pivot
         for i in k + 1..n {
-            let r = f[i * n + k] / pivot
-            f[i * n + k] = r
-            for j in k + 1..n { f[i * n + j] = f[i * n + j] - r * f[k * n + j] }
+            let ii = i * n
+            let r = f[ii + k] * inv_p
+            f[ii + k] = r
+            for j in k + 1..n { f[ii + j] = f[ii + j] - r * f[kk + j] }
         }
     }
     (move f, move order, sign)
@@ -129,13 +138,31 @@ pub fn solve(a: Array<f64>, b: Array<f64>) -> Array<f64> from {} fails { Error }
     let (f, order, _) = lu(a)?
     for i in 0..n { if f[i * n + i] == 0.0 { fail Error.Singular } }
     let c = if b.dims.len() == 2 { b.dims[1] } else { 1 }
-    let x: Vec<f64> = []
-    for i in 0..n { for j in 0..c { x.push(b.data[order[i] * c + j]) } }
-    for i in 0..n { for k in 0..i { for j in 0..c { x[i * c + j] = x[i * c + j] - f[i * n + k] * x[k * c + j] } } }
+    let x: Vec<f64> = Vec.with_capacity<f64>(n * c)
+    for i in 0..n {
+        let src = order[i] * c
+        for j in 0..c { x.push(b.data[src + j]) }
+    }
+    for i in 0..n {
+        let ii = i * n
+        let xi = i * c
+        for k in 0..i {
+            let lik = f[ii + k]
+            let xk = k * c
+            for j in 0..c { x[xi + j] = x[xi + j] - lik * x[xk + j] }
+        }
+    }
     for back in 0..n {
         let i = n - 1 - back
-        for k in i + 1..n { for j in 0..c { x[i * c + j] = x[i * c + j] - f[i * n + k] * x[k * c + j] } }
-        for j in 0..c { x[i * c + j] = x[i * c + j] / f[i * n + i] }
+        let ii = i * n
+        let xi = i * c
+        for k in i + 1..n {
+            let uik = f[ii + k]
+            let xk = k * c
+            for j in 0..c { x[xi + j] = x[xi + j] - uik * x[xk + j] }
+        }
+        let inv_d = 1.0 / f[ii + i]
+        for j in 0..c { x[xi + j] = x[xi + j] * inv_d }
     }
     from_vec(move x, b.dims)?
 }
