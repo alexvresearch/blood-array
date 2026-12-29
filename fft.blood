@@ -43,7 +43,7 @@ priv fn fft_radix2(move src: Vec<Complex>, inverse: bool) -> Vec<Complex> {
 priv fn dft(input: [Complex], inverse: bool) -> Vec<Complex> {
     let n = input.len()
     let sign = if inverse { 1.0 } else { -1.0 }
-    let out: Vec<Complex> = []
+    let out: Vec<Complex> = Vec.with_capacity<Complex>(n)
     for k in 0..n {
         let acc = Complex.zero()
         for j in 0..n {
@@ -103,7 +103,8 @@ priv fn scale_inv(move src: Vec<Complex>) -> Vec<Complex> {
     let a = move src
     let n = a.len().to_f64()
     if n == 0.0 { return move a }
-    for i in 0..a.len() { a[i] = Complex { re: a[i].re / n, im: a[i].im / n } }
+    let inv_n = 1.0 / n
+    for i in 0..a.len() { a[i] = Complex { re: a[i].re * inv_n, im: a[i].im * inv_n } }
     move a
 }
 
@@ -145,8 +146,8 @@ priv fn fft_along(a: Array<Complex>, axis: i64, inverse: bool) -> Array<Complex>
     a.view().map_lanes(axis, axis_length(a.view(), axis)?) { (xs: [Complex], mut out: [Complex]) -> () =>
         let y = fft_1d(xs, inverse)
         if inverse {
-            let n = y.len().to_f64()
-            for i in 0..y.len() { out[i] = Complex { re: y[i].re / n, im: y[i].im / n } }
+            let inv_n = 1.0 / y.len().to_f64()
+            for i in 0..y.len() { out[i] = Complex { re: y[i].re * inv_n, im: y[i].im * inv_n } }
         } else {
             for i in 0..y.len() { out[i] = y[i] }
         }
