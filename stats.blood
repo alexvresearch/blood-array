@@ -187,9 +187,11 @@ pub fn Array.gradient(a: Array<f64>, spacing: f64 = 1.0) -> Array<f64> from {} f
 }
 /// Area under 1-D samples by the trapezoid rule.
 pub fn Array.trapezoid(a: Array<f64>, dx: f64 = 1.0) -> f64 {
+    let n = a.data.len()
+    if n < 2 { return 0.0 }
     let acc: f64 = 0.0
-    for i in 1..std.num.max(a.data.len(), 1) { acc = acc + dx * (a.data[i] + a.data[i - 1]) / 2.0 }
-    acc
+    for i in 1..n { acc = acc + (a.data[i] + a.data[i - 1]) }
+    acc * (0.5 * dx)
 }
 
 // --- Relationships and counting ---
@@ -202,11 +204,18 @@ pub fn Array.cov(a: Array<f64>) -> Array<f64> from {} fails { Error } {
     if m < 2 { fail Error.Empty }
     let c = a.sub(a.mean_axis(1)?.reshape([n, 1])?)?
     let out = zeros([n, n])?
-    for i in 0..n { for j in 0..n {
-        let acc: f64 = 0.0
-        for k in 0..m { acc = acc + c.data[i * m + k] * c.data[j * m + k] }
-        out.data[i * n + j] = acc / (m - 1).to_f64()
-    } }
+    let inv = 1.0 / (m - 1).to_f64()
+    for i in 0..n {
+        let ri = i * m
+        for j in 0..i + 1 {
+            let rj = j * m
+            let acc: f64 = 0.0
+            for k in 0..m { acc = acc + c.data[ri + k] * c.data[rj + k] }
+            let val = acc * inv
+            out.data[i * n + j] = val
+            out.data[j * n + i] = val
+        }
+    }
     move out
 }
 /// Pearson correlation matrix of variables held in rows.
@@ -215,7 +224,13 @@ pub fn Array.corrcoef(a: Array<f64>) -> Array<f64> from {} fails { Error } {
     let n = c.dims[0]
     let sd = [c.data[i * n + i].sqrt() for i in 0..n]
     let out = c.clone()
-    for i in 0..n { for j in 0..n { out.data[i * n + j] = std.f64.clamp(c.data[i * n + j] / sd[i] / sd[j], -1.0, 1.0) } }
+    for i in 0..n {
+        for j in 0..i + 1 {
+            let val = std.f64.clamp(c.data[i * n + j] / sd[i] / sd[j], -1.0, 1.0)
+            out.data[i * n + j] = val
+            out.data[j * n + i] = val
+        }
+    }
     move out
 }
 /// How often each value `0, 1, ..` occurs.
